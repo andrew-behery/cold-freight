@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Only touch a unique test home. The sentinel files must survive both updates
+# and removal. Run from the project with a downloaded or locally built release.
+set -euo pipefail
+release=$(realpath "${1:-dist/Cold-Freight.run}")
+stage=$(mktemp -d "${TMPDIR:-/tmp}/cold-freight-install-test.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+cd "$stage"
+export HOME="$stage/Test Home"
+export XDG_DATA_HOME="$stage/user data"
+export XDG_CONFIG_HOME="$stage/config"
+export XDG_CACHE_HOME="$stage/cache"
+export TMPDIR="$stage"
+unset FREIGHT_SHOTS FREIGHT_GPU FREIGHT_1080 FREIGHT_COMPARE
+mkdir -p "$HOME/Downloads"
+cp "$release" "$HOME/Downloads/Cold-Freight.run"
+installer="$HOME/Downloads/Cold-Freight.run"
+game="$HOME/.local/bin/cold-freight"
+save="$XDG_DATA_HOME/cold-freight"
+entry="$XDG_DATA_HOME/applications/cold-freight.desktop"
+bash "$installer" --check
+head -c -2048 "$installer" > incomplete.run
+if bash incomplete.run </dev/null >out.log 2>&1 || [[ -e $game ]]; then
+  echo "Truncated payload was accepted." >&2
+  exit 1
+fi
+bash "$installer" </dev/null
+desktop-file-validate "$entry"
+grep -Fx "Exec=\"$game\"" "$entry"
+test -f "$XDG_DATA_HOME/icons/hicolor/scalable/apps/cold-freight.svg"
+test -f "$XDG_DATA_HOME/licenses/cold-freight/THIRD-PARTY.txt"
+test ! -e "$save"
+"$game" --version
+mkdir -p "$save/profiles"
+printf '%s' 'legacy fixture' > "$save/career.json"
+printf '%s' 'profile fixture' > "$save/profiles/1.json"
+printf '%s' 1 > "$save/active"
+sha256sum "$save"/{career.json,profiles/1.json,active} > snapshots.sha256
+bash "$installer" </dev/null
+sha256sum -c snapshots.sha256
+"$game" --verify
+sha256sum -c snapshots.sha256
+bash "$installer" --uninstall
+test ! -e "$game"
+test ! -e "$entry"
+sha256sum -c snapshots.sha256
+echo "Fresh install, offline launch checks, update, uninstall and save preservation passed."

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Cold Freight
+Comment=Raid the district and get your gear out alive
+Exec=cold-freight
+Icon=cold-freight
+Categories=Game;ActionGame;
+Keywords=Extraction;Shooter;Solo;Isometric;
+Terminal=false
+StartupNotify=false
+StartupWMClass=cold-freight

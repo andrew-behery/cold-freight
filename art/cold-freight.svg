@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Cold Freight</title>
+  <defs>
+    <linearGradient id="case" x2=".4" y2="1">
+      <stop stop-color="#465358"/><stop offset=".38" stop-color="#192125"/><stop offset="1" stop-color="#0b0e10"/>
+    </linearGradient>
+    <linearGradient id="brass" x2=".17" y2="1">
+      <stop stop-color="#ffd389"/><stop offset=".65" stop-color="#f0a948"/><stop offset="1" stop-color="#bc7634"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="38" fill="url(#case)" stroke="#748187" stroke-width="4"/>
+  <rect x="16" y="16" width="224" height="224" rx="31" fill="none" stroke="#11171b" stroke-width="3"/>
+  <path stroke="#88a0a7" stroke-width="4" opacity=".65" d="M44 46h168M44 210h168"/>
+  <path fill="#e4e4d9" d="M32 188 80 68h36L68 188Z"/>
+  <path fill="url(#brass)" d="M86 188 134 68h36l-48 120ZM140 188 188 68h36l-48 120Z"/>
+  <path stroke="#151c1e" stroke-width="4" d="M39 144h159"/>
+</svg>

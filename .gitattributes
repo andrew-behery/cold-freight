@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.ttf binary
+*.pcm binary
+# Preserve upstream font license formatting verbatim.
+art/fonts/*.txt -text -whitespace

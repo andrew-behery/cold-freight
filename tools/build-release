@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Keep local source and Cargo registry paths out of distributed panic strings.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export CARGO_TARGET_DIR="$PWD/target"
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/builder"$'\x1f'"--remap-path-prefix=$PWD=/cold-freight"
+mise x rust@stable -- cargo build --release --locked --offline

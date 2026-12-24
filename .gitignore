@@ -1,0 +1,14 @@
+/target/
+/dist/
+/profiles/
+*.run
+*.tmp
+*.new
+*.log
+*.lock.local
+*.json
+*.json.*
+.env
+.env.*
+profile.lock
+/active

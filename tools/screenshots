@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Make the public preview only from the isolated verification renderer.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p docs/images
+shots=$(mktemp -d "${TMPDIR:-/tmp}/cold-freight-shots.XXXXXXXX")
+trap 'rm -rf -- "$shots"' EXIT
+tools/build-release
+FREIGHT_SHOTS="$shots" target/release/cold-freight --verify
+for scene in menu profiles district-3 district-5 wounded bench; do
+  cwebp -quiet -q 88 -resize 1152 648 "$shots/$scene.png" -o "docs/images/$scene.webp"
+done

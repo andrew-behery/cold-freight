@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Common install path for both the source tree and the downloaded release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if (( EUID == 0 )); then
+  echo "Run the installer as your normal desktop user, without sudo." >&2
+  exit 1
+fi
+: "${HOME:?HOME is not set}"
+share=${XDG_DATA_HOME:-"$HOME/.local/share"}
+[[ $share = /* ]] || share="$HOME/.local/share"
+bin="$HOME/.local/bin/cold-freight"
+icon="$share/icons/hicolor/scalable/apps/cold-freight.svg"
+desktop="$share/applications/cold-freight.desktop"
+licenses="$share/licenses/cold-freight"
+refresh_menu() {
+  if command -v update-desktop-database >/dev/null; then
+    update-desktop-database "$share/applications" >/dev/null 2>&1 || :
+  fi
+}
+if [[ ${1:-} == --uninstall ]]; then
+  rm -f -- "$bin" "$icon" "$desktop" "$licenses"/{OpenSans-OFL.txt,LiberationMono-LICENSE.txt,THIRD-PARTY.txt,COPYRIGHT-library.html}
+  rmdir -- "$licenses" 2>/dev/null || :
+  refresh_menu
+  echo "Cold Freight removed. Your profiles are still in $share/cold-freight."
+  exit 0
+fi
+if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
+  echo "This build is for 64-bit Intel/AMD Linux. See the source build instructions." >&2
+  exit 1
+fi
+binary=${1:?Missing game executable}
+if [[ ! -f $binary ]]; then
+  echo "The game executable is missing. Download Cold-Freight.run again." >&2
+  exit 1
+fi
+# Only offer the distro packages if a runtime dependency is missing.
+if command -v pacman >/dev/null; then
+  missing=()
+  for package in sdl3 cairo freetype2 libwebp gcc-libs; do
+    if ! pacman -T "$package" >/dev/null 2>&1; then missing+=("$package"); fi
+  done
+  if (( ${#missing[@]} )); then
+    if command -v omarchy >/dev/null; then
+      add=(omarchy pkg add)
+    else
+      add=(sudo pacman -S --needed)
+    fi
+    echo "Missing runtime packages: ${missing[*]}"
+    if [[ -t 0 ]] && read -r -p "Install them with ${add[*]}? [y/N] " answer && [[ $answer == [Yy]* ]]; then
+      "${add[@]}" "${missing[@]}"
+    else
+      echo "Run '${add[*]} ${missing[*]}' and repeat the installation." >&2
+      exit 1
+    fi
+  fi
+fi
+install -d "$HOME/.local/bin" "$(dirname "$icon")" "$(dirname "$desktop")" "$licenses"
+stage=$(mktemp -d "$HOME/.local/bin/.cold-freight.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+install -m755 "$binary" "$stage/cold-freight"
+if ! version=$("$stage/cold-freight" --version); then
+  echo "This machine cannot run the build. Update Omarchy and retry. Your existing game was left in place." >&2
+  exit 1
+fi
+# Quote the absolute executable name so launchers also work with spaces in HOME.
+exec_path=${bin//\\/\\\\\\\\}
+exec_path=${exec_path//\"/\\\\\"}
+exec_path=${exec_path//\$/\\\\\$}
+exec_path=${exec_path//\`/\\\\\`}
+exec_path=${exec_path//%/%%}
+while IFS= read -r line; do
+  case "$line" in
+    Exec=*) printf 'Exec="%s"\n' "$exec_path" ;;
+    Icon=*) printf 'Icon=%s\n' "$icon" ;;
+    *) printf '%s\n' "$line" ;;
+  esac
+done < art/cold-freight.desktop > "$stage/cold-freight.desktop"
+if command -v desktop-file-validate >/dev/null; then
+  desktop-file-validate "$stage/cold-freight.desktop"
+fi
+install -m644 art/cold-freight.svg "$icon"
+install -m644 art/fonts/*.txt THIRD-PARTY.txt "$licenses/"
+if [[ -f COPYRIGHT-library.html ]]; then
+  install -m644 COPYRIGHT-library.html "$licenses/"
+fi
+mv -fT -- "$stage/cold-freight" "$bin"
+install -m644 "$stage/cold-freight.desktop" "$desktop"
+refresh_menu
+printf '\n%s installed.\nOpen Cold Freight from the app launcher, or run %s\n' "$version" "$bin"
