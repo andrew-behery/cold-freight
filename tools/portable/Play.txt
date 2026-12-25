@@ -1,0 +1,34 @@
+COLD FREIGHT   ///   WINDOWS x64
+
+Extract the ZIP first. Double-click Cold Freight.exe.
+The game runs offline. No installer or administrator access is needed.
+
+Choose a callsign and press Enter. Press Space to deploy.
+The first raid starts in the Switchyard. Search the bag at your feet
+with E, press T to take everything, then Tab to close the pack.
+
+Hold G to see which gates are open. Look for their names on the signs
+at the edge of the district. Stay inside the green light for five seconds.
+If you die, you lose the gear you brought. Your locker is safe.
+
+  WASD       Move                  Mouse       Aim
+  Shift      Sprint                Left click  Fire
+  C          Creep                 Right click Steady aim
+  R          Reload, clear jam     1 / 2       Switch weapon
+  3          Grenade               4 / 5 / 6   Heal, dress, splint
+  Esc        Pause                 F11         Fullscreen
+  M          Mute                  - / +       Volume
+
+For the full controls, open Field Manual from the menu.
+Press P on the title screen to manage operator profiles.
+
+SAVES AND UPDATES
+Close the game and extract the new version into a fresh folder.
+Your profiles stay in %LOCALAPPDATA%\Cold Freight
+Paste that path into File Explorer to make a backup with the game closed.
+Deleting the extracted game folder leaves your profiles intact.
+
+Official releases and checksums
+https://github.com/andrew-behery/cold-freight/releases/latest
+
+See the licenses folder for bundled software and font notices.

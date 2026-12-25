@@ -74,7 +74,9 @@ static Texture groundArt(int kind, int n, int z) {
     base = z == 5 ? 0x334641 : 0x233b48;
   if (kind == 2)
     base = blend(base, ink, .42);
-  rect(-1, -1, 486, 486, base);
+  // Extend the shaded edge beneath the filtered diamond to hide clear seams.
+  rect(-1.25, -1.25, 486.5, 486.5, blend(base, 0x05070b, .53));
+  rect(0, 0, 484, 484, base);
   cairo_rectangle(ctx, 0, 0, 484, 484);
   cairo_clip(ctx);
   const int mat = kind == 1   ? 6
@@ -310,6 +312,7 @@ static Texture groundArt(int kind, int n, int z) {
     rect(0, 0, 484, 484, 0x165b51, .44);
   if (snow && kind > 0 && !inside)
     patch(0, -76 + 24 * n, -17, 632, 584, kind == 3 ? .24 : .17);
+  yardFloor(z, kind, n);
   cairo_restore(ctx);
   if (kind == 4 || (kind == 0 && (z == 1 || z == 5 || z == 6 || z == 12))) {
     for (int i = 0; i < (kind ? 96 : 28); i++) {
@@ -336,6 +339,8 @@ static void face(int k, int z, int n, int side, double w, double h, U paint) {
   const bool longSide = w > 85;
   U c = blend(paint, ink, side ? .14 : .42);
   rect(0, 0, w, h, c);
+  if (k == 3)
+    patina(z == 11 ? 1 : 3, w, h, .86);
   if (k == 5 || k == 4) {
     // Rolled steel ribs, sliding doors, keeper bars and identity plates.
     for (int j = 3; j < w - 4; j += k == 5 ? 23 : 8) {
@@ -374,7 +379,16 @@ static void face(int k, int z, int n, int side, double w, double h, U paint) {
       rect(a, 0, 5, h, ink, .52);
       rect(a, 0, 1, h, ice, .38);
     }
-    patch(3, 0, 0, w, h, .26);
+    patina(1, w, h, .49);
+    if (w > 137) {
+      // Slung iron chains on the long side of each wagon.
+      for (int j = 0; j <= 29; ++j) {
+        double f = j / 29., x = 4 + (w - 8) * f, y = 6 + sin(f * 3.14159) * (h - 14);
+        ell(x, y, 4.1, 2.7, 0x100e0c);
+        ell(x, y - 1, 3.2, 1.75, j % 2 ? 0x877a69 : 0x544838);
+        ell(x, y, 2, .9, ink);
+      }
+    }
   } else if (k == 3) {
     for (int i = 1; i < w; i += 17) {
       rect(i, 0, 3, h, ink, .36);
@@ -382,11 +396,7 @@ static void face(int k, int z, int n, int side, double w, double h, U paint) {
     }
     if (w >= 90) {
       for (int j = 10; j < w - 35; j += 49) {
-        rect(j, 13, 38, 26, ink);
-        rect(j + 2, 15, 34, 21, r(4) == 0 ? 0xf4b762 : 0x415663);
-        rect(j + 17, 14, 3, 24, ink);
-        rect(j, 25, 36, 2, ink);
-        rect(j - 1, 39, 40, 3, steel);
+        arch(j + 3, 7, r(3) == 0);
       }
       if (w > 180) {
         if (z != 7 && z != 11 && z != 4) {
@@ -408,7 +418,7 @@ static void face(int k, int z, int n, int side, double w, double h, U paint) {
         rect(w - 70, 40, 10, 3, ice);
       }
     }
-    patch(3, 0, 0, w, h, .23);
+    patina(1, w, h, .16);
     if (z == 11 && w >= 92) {
       rect(7, 5, 78, h - 6, 0x38464a);
       rect(11, 9, 70, h - 12, 0xb5c6c5);
@@ -432,7 +442,7 @@ static void face(int k, int z, int n, int side, double w, double h, U paint) {
       for (int i = 0; i < 12; i++)
         rect(9, 14 + 3 * i, 116, 2, steel);
       rect(8, 1, 118, 18, 0x274f4b);
-      const char *stores[] = {"+  PHARMACY", "BULLION", "CAMERA", "MARKET"};
+      const char *stores[] = {"+  PHARMACY", "BULLION", "TAPROOM", "MARKET"};
       mark(16, 16, 15, stores[n], ice);
     }
     if (z == 1 || z == 5) {
@@ -460,10 +470,12 @@ static void face(int k, int z, int n, int side, double w, double h, U paint) {
     }
   } else if (k == 9) {
     patch(2, 0, 0, w, h, .57);
-    stripe(0, 4, w, 10, z == 11 ? d.edge : 0xe6ac43);
+    stripe(0, 4, w, 10, z == 11 ? d.edge : 0xc48b38);
+    patina(1, w, h, .29);
     rect(8, h - 5, 12, 5, ink);
     rect(w - 18, h - 5, 11, 5, ink);
   }
+  rect(0, 0, w, h, 0x07080a, side ? .08 : .23);
   rect(0, 0, w, 2, ice, .41);
   rect(0, h - 5, w, 5, ink, .65);
   rect(0, h - 6, w, 1, ice, .32);
@@ -523,7 +535,9 @@ static void cube(double x, double y, double w, double h, double l, U c, int k, i
     for (int j = 0; j < (a + b) / 3; j++)
       rect(1 + r(a - 2), r(b - 1), 1 + r(4), 1, ice, .64);
   }
-  rect(0, 0, 2, b, ice, .76);
+  if (k != 0)
+    patina(k == 3 ? 0 : 1, a, b, k == 3 ? .66 : .46);
+  rect(0, 0, 2, b, ice, .69);
   rect(0, b - 2, a, 2, ink, .53);
   rect(a - 2, 0, 2, b, ink, .4);
   if (k == 7 && a > 37 && b > 37) {
@@ -568,22 +582,52 @@ static void railcar(int n, int z, U c) {
   cairo_translate(ctx, 0, -10);
   if (n == 2) {
     // Tank wagon, cylindrical shell projected along the track.
-    for (int j = 0; j <= 150; j++) {
-      double t = 20 + j;
-      ell(32 - t, (32 + t) * 19. / 32 - 29, 34, 32, j % 37 < 4 ? ink : c);
-      if (j % 37 >= 4)
-        ell(32 - t, (32 + t) * 19. / 32 - 40, 30, 20, blend(c, ice, .49));
-    }
+    // Work along the tank axis, including the rounded ends. This keeps the
+    // weathering and the hoops inside the silhouette of the load.
     double y = 202 * 19. / 32 - 29;
-    ell(-138, y, 34, 32, ink);
-    ell(-138, y, 32, 30, c);
-    ell(-138, y, 26, 25, blend(c, ink, .23));
-    mark(-152, y + 4, 13, "82", ice);
-    for (double t : {45., 136.}) {
-      ln(49 - t, (32 + t) * 19 / 32. - 51, 64 - t, (32 + t) * 19 / 32. - 17, ink, 3);
+    cairo_save(ctx);
+    cairo_translate(ctx, -138, y);
+    cairo_rotate(ctx, -atan2(19., 32.));
+    cairo_arc(ctx, 174, 0, 33, -1.570796, 1.570796);
+    cairo_arc(ctx, 0, 0, 33, 1.570796, 4.712389);
+    cairo_close_path(ctx);
+    cairo_clip(ctx);
+    auto *g = cairo_pattern_create_linear(0, -33, 0, 33);
+    stop(g, 0, 0x202523);
+    stop(g, .09, 0x71827d);
+    stop(g, .24, 0xaaa78d);
+    stop(g, .51, 0x586559);
+    stop(g, .83, 0x292f2b);
+    stop(g, 1, 0x101110);
+    cairo_set_source(ctx, g);
+    cairo_paint(ctx);
+    cairo_pattern_destroy(g);
+    crop(sheet(6), 632, 45, 612, 363, -34, -34, 243, 68, .49);
+    for (double u : {8., 44., 91., 138., 164.}) {
+      for (int i = 0; i < 3; i++) {
+        cairo_arc(ctx, u - i * 1.6, 0, 34, -1.57, 1.57);
+        color(i == 1 ? 0x847868 : ink);
+        cairo_set_line_width(ctx, 2.3);
+        cairo_stroke(ctx);
+      }
     }
-    ell(-65, 15, 12, 7, ink);
-    ell(-65, 12, 11, 6, steel);
+    ln(20, -17, 173, -17, 0xe8c999, .85, .59);
+    cairo_restore(ctx);
+    ell(-138, y, 34, 33, 0x080b0b);
+    cairo_save(ctx);
+    ellipseClip(-138, y, 32, 31);
+    gradient(-150, y - 32, -126, y + 32, blend(c, ice, .26), 0x121515);
+    crop(sheet(6), 673, 143, 358, 358, -171, y - 32, 66, 66, .46);
+    for (int i = 0; i < 28; ++i) {
+      double a = i * 6.283 / 28;
+      ell(-138 + 29 * cos(a), y + 28 * sin(a), 1, 1, 0xc6b999, .77);
+    }
+    cairo_restore(ctx);
+    mark(-148, y + 5, 16, "82", ice);
+    ell(-65, 15, 13, 8, ink);
+    ell(-65, 12, 11, 6, 0x665b49);
+    ell(-65, 11, 9, 5, 0x232221);
+    ln(-72, 11, -59, 11, 0xbeae88, 1.4);
   } else if (n == 3) {
     cube(0, 0, 2, 6, 27, c, 5, z, n);
     for (int j = 0; j < 4; j++) {

@@ -4,4 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR="$PWD/target"
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/builder"$'\x1f'"--remap-path-prefix=$PWD=/cold-freight"
-mise x rust@stable -- cargo build --release --locked --offline
+if command -v mise >/dev/null; then
+  exec mise x rust@stable -- cargo build --release --locked --offline
+fi
+exec cargo build --release --locked --offline

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Both targets use the exact same locked dependency tree and source checkout.
+set -euo pipefail
+cd /game
+platform=${1:?Specify linux or windows}
+export FREIGHT_SDK="/work/sdk/$platform"
+export RUSTFLAGS="--remap-path-prefix=/work=/builder --remap-path-prefix=/game=/cold-freight"
+case "$platform" in
+  linux) target=x86_64-unknown-linux-gnu ;;
+  windows)
+    target=x86_64-pc-windows-gnu
+    export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+    version=$(sed -n 's/^version = "\([0-9.]*\)"/\1/p' Cargo.toml)
+    (
+      cd "$FREIGHT_SDK"
+      rsvg-convert -w 256 -h 256 /game/art/cold-freight.svg -o icon.png
+      convert icon.png -define icon:auto-resize=256,128,64,48,32,24,16 game.ico
+      sed "s/@VERSION@/$version/g" /game/tools/portable/game.manifest > game.manifest
+      sed "s/@TUPLE@/${version//./,}/g;s/@VERSION@/$version/g" /game/tools/portable/windows.rc > game.rc
+      x86_64-w64-mingw32-windres -i game.rc -O coff -o game.res
+    )
+    ;;
+  *) exit 2 ;;
+esac
+cargo build --target "$target" --locked --offline --release
+if [[ $platform == linux ]]; then
+  cargo test --target "$target" --locked --offline --release
+else
+  cargo test --target "$target" --locked --offline --release --no-run
+fi

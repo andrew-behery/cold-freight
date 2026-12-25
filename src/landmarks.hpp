@@ -92,9 +92,16 @@ static void stock(double w, double h, int z, int n) {
       ln(a, b, a + x, b + x * 19 / 32, ink, rad * 2 + 2);
       ln(a, b, a + x, b + x * 19 / 32, c, rad * 2);
       ln(a, b - rad * .5, a + x, b + x * 19 / 32 - rad * .5, wood ? 0xb79572 : ice, 2, .53);
-      for (int j = 0; j < x - 2; j += wood ? 8 : 46) {
+      if (wood) {
+        for (int j = 0; j < x; j += 3) {
+          double v = b + j * 19 / 32. + r(11) - 5;
+          double d = min(x - j, 2. + r(16));
+          ln(a + j, v, a + j + d, v + d * .594, r(3) ? 0x1b1511 : 0xc6b297, 1 + r(2), .48);
+        }
+      }
+      for (int j = 0; j < x - 2; j += wood ? 61 : 46) {
         double t = b + j * 19 / 32;
-        ln(a + j, t - rad, a + j - 4, t + rad * .66, ink, wood ? 1 : 4, .57);
+        ln(a + j, t - rad, a + j - 4, t + rad * .66, ink, 4, .74);
         if (!wood)
           ln(a + j - 2, t - rad, a + j - 6, t + rad * .66, steel, 2);
       }
@@ -215,7 +222,8 @@ static void landmark(double w, double h, int z, int n, int k) {
       for (int j = 0; j < 12; j++)
         ell(x, y - 49 - j, 23 + j, 14 + .5 * j, 0xb5a487);
       ell(x, y - 61, 29, 15, 0x524e44);
-      ln(x, y - 64, x - 4, y - 76, steel, 5);
+      foundry(8, x, y - 52, 91, 113);
+      foundry(14, x - 42, y + 8, 55, 39);
       break;
     }
     // Concrete fire stair, painted blue balusters.
@@ -340,6 +348,10 @@ static void landmark(double w, double h, int z, int n, int k) {
   case 10: { // Lock mechanism, toothed wheel and rack.
     cube(0, 0, w, h, 31, 0x436763, 9, z);
     shift(31);
+    if (w == 2 && h == 2 && n % 2) {
+      foundry(13, x, y + 23, 88, 75);
+      break;
+    }
     for (double i = 0.25; i < h; i += 1.4) {
       double a = 16 - 32 * i, b = 24 + 19 * i;
       rect(a - 9, b - 25, 18, 22, slate);

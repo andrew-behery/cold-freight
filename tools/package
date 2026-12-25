@@ -1,34 +1,42 @@
 #!/usr/bin/env bash
-# Build the exact release installer from tracked inputs and an offline Cargo cache.
+# Build both public downloads from one checkout. The container can only write
+# to the temporary build directory. Only the three named files leave it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-umask 022
-tools/build-release
-bin=target/release/cold-freight
-version=$("$bin" --version)
-version=${version##* }
-if [[ $(uname -m) != x86_64 || $(uname -s) != Linux ]]; then
-  echo "Build the Omarchy installer on Linux x86_64." >&2
+if [[ $(uname -sm) != 'Linux x86_64' ]]; then
+  echo "Run the release builder on an x86_64 Linux host." >&2
   exit 1
 fi
-if grep -aFq -- "$HOME/" "$bin"; then
-  echo "Local build paths detected in the executable." >&2
-  exit 1
-fi
-root=$(mise x rust@stable -- rustc --print sysroot)
-stage=$(mktemp -d "${TMPDIR:-/tmp}/cold-freight-release.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
 out=${1:-dist}
-mkdir -p "$out" "$stage/game"/{tools,art/fonts}
-install -m755 "$bin" "$stage/game/cold-freight"
-install -m755 tools/install-user "$stage/game/tools/"
-install -m644 art/cold-freight.{desktop,svg} "$stage/game/art/"
-install -m644 art/fonts/*.txt "$stage/game/art/fonts/"
-install -m644 THIRD-PARTY.txt "$root/share/doc/rust/COPYRIGHT-library.html" "$stage/game/"
-tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$stage/game" -cf - . | gzip -n -9 > "$stage/game.tgz"
-sum=$(sha256sum < "$stage/game.tgz")
-sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/${sum%% *}/g" tools/installer.sh > "$stage/Cold-Freight.run"
-base64 "$stage/game.tgz" >> "$stage/Cold-Freight.run"
-bash "$stage/Cold-Freight.run" --check
-install -m755 "$stage/Cold-Freight.run" "$out/Cold-Freight.run"
-(cd "$out" && sha256sum Cold-Freight.run | tee Cold-Freight.run.sha256)
+root=$(rustc --print sysroot)
+if [[ ! -d $root/lib/rustlib/x86_64-pc-windows-gnu || ! -f $root/share/doc/rust/COPYRIGHT-library.html ]]; then
+  echo "Install the Windows GNU target and Rust documentation with rustup. See README.md." >&2
+  exit 1
+fi
+for tool in podman curl cargo sha256sum; do
+  command -v "$tool" >/dev/null || { echo "Install $tool to build releases." >&2; exit 1; }
+done
+work=$(mktemp -d "${TMPDIR:-/tmp}/cold-freight-build.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$work"/{cargo,downloads,src,tmp}
+# Only these inputs need network access. Do not give a compiler an account token,
+# the local Cargo home, or a writable source checkout.
+tools/portable/fetch "$work/downloads"
+cargo vendor --locked "$work/vendor" >/dev/null
+cat > "$work/cargo/config.toml" <<'TOML'
+[source.crates-io]
+replace-with = "vendor"
+[source.vendor]
+directory = "/work/vendor"
+TOML
+image=localhost/cold-freight-builder:jammy
+podman build --pull=missing -t "$image" -f tools/portable/Containerfile tools/portable
+podman run --rm --network=none --userns=keep-id \
+  -v "$PWD:/game:ro" -v "$work:/work:rw" -v "$root:/rust:ro" \
+  -e HOME=/work -e TMPDIR=/work/tmp -e CARGO_HOME=/work/cargo -e CARGO_TARGET_DIR=/work/target \
+  -e PATH=/rust/bin:/usr/local/bin:/usr/bin:/bin -e JOBS="${JOBS:-4}" \
+  -w /game "$image" tools/portable/release
+mkdir -p "$out"
+install -m755 "$work/dist/Cold-Freight.run" "$out/"
+install -m644 "$work/dist/Cold-Freight-Windows-x64.zip" "$work/dist/SHA256SUMS" "$out/"
+(cd "$out" && sha256sum -c SHA256SUMS)

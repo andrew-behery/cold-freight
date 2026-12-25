@@ -190,24 +190,17 @@ impl UI {
             let y = 214. + (i - first) as f32 * 86.;
             let selected = files.selected == i;
             let active = files.active == Some(s.id);
-            let hot = self.target(85., y, 602., 81., command(Pick(i)));
-            rect(
-                85.,
-                y,
-                602.,
-                81.,
+            self.target(85., y, 602., 81., command(Pick(i)));
+            self.plate(
+                v(85., y),
+                v(602., 81.),
+                command(Pick(i)),
                 if selected {
-                    0x46463a
-                } else if hot {
-                    LIT
+                    Finish::Selected
                 } else {
-                    DARK
+                    Finish::Row
                 },
-                230,
             );
-            if selected || hot {
-                rect(85., y, 4., 81., if selected { GOLD } else { WHITE }, 255)
-            }
             let c = if selected { GOLD } else { LIGHT };
             code(106., y + 40., 17, c, &format!("{:02}", i + 1));
             rect(151., y + 15., 1., 51., LIGHT, 62);

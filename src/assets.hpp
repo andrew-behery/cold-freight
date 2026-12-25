@@ -7,9 +7,9 @@ extern "C" const unsigned char *bundle(size_t, size_t *);
 static FT_Library ft;
 static FT_Face faces[3];
 static cairo_font_face_t *fonts[3];
-static cairo_surface_t *sheets[5];
+static cairo_surface_t *sheets[7];
 // Let the two largest material sheets decode while SDL opens the menu.
-static future<cairo_surface_t *> loading[5];
+static future<cairo_surface_t *> loading[7];
 static cairo_surface_t *decode(int);
 static void prefetch() {
   for (int i : {2, 4})
@@ -37,7 +37,7 @@ static void releaseSheet(int i) {
   }
 }
 static void closeArt() {
-  for (int i = 0; i < 5; i++)
+  for (int i = 0; i < 7; i++)
     releaseSheet(i);
   for (int i = 0; i < 3; i++) {
     cairo_font_face_destroy(fonts[i]);
@@ -70,6 +70,12 @@ static cairo_surface_t *decode(int i) {
   auto *bytes = cairo_image_surface_get_data(img);
   if (!WebPDecodeBGRAInto(data, n, bytes, h * pitch, pitch))
     abort();
+  // The prop sheet has real alpha. Cairo composites premultiplied channels.
+  if (i == 5) {
+    for (int k = 0; k < h * pitch; k += 4)
+      for (int channel = 0; channel < 3; channel++)
+        bytes[k + channel] = (bytes[k + channel] * bytes[k + 3] + 127) / 255;
+  }
   // The equipment sheet has an isolated studio black matte. Only remove the matte.
   if (i == 1 || i == 4) {
     for (int k = 0; k < h * pitch; k += 4) {
@@ -90,7 +96,7 @@ static void crop(cairo_surface_t *src, double sx, double sy, double sw, double s
   cairo_translate(ctx, x, y);
   cairo_scale(ctx, w / sw, h / sh);
   cairo_set_source_surface(ctx, src, -sx, -sy);
-  cairo_pattern_set_filter(cairo_get_source(ctx), CAIRO_FILTER_BILINEAR);
+  cairo_pattern_set_filter(cairo_get_source(ctx), src == sheets[5] ? CAIRO_FILTER_GOOD : CAIRO_FILTER_BILINEAR);
   cairo_paint_with_alpha(ctx, alpha);
   cairo_restore(ctx);
 }
@@ -124,20 +130,8 @@ static Texture poster() {
 // Stencil plate. Cut registration notches into the letterforms, then expose metal at scuffs.
 static Texture lettering() {
   begin(976, 450);
-  for (int j = 0; j < 2; j++) {
-    const char *word = j ? "FREIGHT" : "COLD";
-    cairo_save(ctx);
-    fontface(282, 1);
-    cairo_text_extents_t ext;
-    cairo_text_extents(ctx, word, &ext);
-    cairo_translate(ctx, 3, j ? 239 : 3);
-    cairo_scale(ctx, (j ? 954. : 620.) / ext.width, (j ? 201. : 216.) / ext.height);
-    cairo_move_to(ctx, -ext.x_bearing, -ext.y_bearing);
-    cairo_text_path(ctx, word);
-    color(j ? 0xf1b45c : 0xf0eee1);
-    cairo_fill(ctx);
-    cairo_restore(ctx);
-  }
+  stencil::draw("COLD", 3, 3, 620, 216, 0xf0eee1);
+  stencil::draw("FREIGHT", 3, 239, 954, 201, 0xf1b45c);
   // Rail emblem continuing the top line.
   for (int i = 0; i < 3; i++) {
     double x = 654 + i * 87;
@@ -211,6 +205,26 @@ static Texture symbol(int id) {
     path({16, 4, 29, 27, 3, 27, 16, 4}, amber, 2);
     rect(15, 12, 2, 7, amber);
     rect(15, 21, 2, 2, amber);
+    break;
+  case 10:
+  case 11: {
+    if (id == 10) { cairo_translate(ctx, 32, 0); cairo_scale(ctx, -1, 1); }
+    path({16, 7, 6, 16, 16, 25}, c, 3);
+    ln(7, 16, 25, 16, c, 3);
+    ln(26, 7, 26, 25, c, 2);
+    break;
+  }
+  case 12:
+    path({5, 6, 17, 6, 28, 17, 17, 28, 5, 16, 5, 5}, c, 2.5);
+    ell(11, 11, 2, 2, c);
+    break;
+  case 13:
+    ell(16, 10, 6, 6, c);
+    path({4, 27, 6, 21, 13, 17, 19, 17, 26, 21, 28, 27}, c, 2.5);
+    break;
+  case 14:
+    path({13, 8, 5, 16, 13, 24}, c, 3);
+    ln(6, 16, 26, 16, c, 3);
     break;
   case 9:
     path({5, 6, 16, 3, 27, 6, 26, 19, 16, 28, 6, 19, 5, 6}, c, 2);

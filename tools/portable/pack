@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Construct releases from an explicit allowlist. No home folder or saves are inputs.
+set -euo pipefail
+cd /game
+umask 022
+linux=/work/target/x86_64-unknown-linux-gnu/release/cold-freight
+windows=/work/target/x86_64-pc-windows-gnu/release/cold-freight.exe
+version=$("$linux" --version)
+version=${version##* }
+stage=$(mktemp -d "$TMPDIR/package.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+mkdir -p "$stage"/{linux/tools,linux/art/fonts,windows/licenses} /work/dist
+
+# Check imports on the actual stripped binaries. A developer DLL or desktop
+# library accidentally pulled in here can break a clean install.
+readelf -d "$linux" | awk '/NEEDED/ {gsub(/[][]/, "", $NF); print $NF}' > "$stage/linux-libs"
+x86_64-w64-mingw32-objdump -p "$windows" | awk '/DLL Name:/ {print tolower($3)}' > "$stage/windows-libs"
+test -s "$stage/linux-libs"
+test -s "$stage/windows-libs"
+if grep -Ev '^(libgcc_s\.so\.1|ld-linux-x86-64\.so\.2|lib(c|m)\.so\.6)$' "$stage/linux-libs" ||
+   grep -Ev '^(advapi32|gdi32|imm32|kernel32|msimg32|msvcrt|ntdll|ole32|oleaut32|setupapi|shell32|api-ms-win-core-synch-l1-2-0|user32|version|winmm)\.dll$' "$stage/windows-libs"; then
+  echo 'Unexpected runtime dependencies' >&2
+  exit 1
+fi
+if grep -aFq '/home/' "$linux" "$windows"; then
+  echo 'Unexpected build paths in the game binaries' >&2
+  exit 1
+fi
+
+# Ship notices along with the executable, including the exact library build inputs.
+{
+  for f in /work/src/{SDL3-*/LICENSE.txt,cairo-*/COPYING-MPL-1.1,freetype-*/docs/FTL.TXT,pixman-*/COPYING,zlib-*/LICENSE,libpng-*/LICENSE,libwebp-*/COPYING,libwebp-*/PATENTS} \
+    /usr/share/doc/{gcc-11-base,gcc-mingw-w64-base,mingw-w64-common}/copyright \
+    /usr/share/common-licenses/GPL-3 tools/portable/{sources,libraries,cairo-win32.h,mingw.ini}; do
+    printf '\n\n--- %s ---\n\n' "${f#/work/src/}"
+    cat "$f"
+  done
+} > "$stage/Native-libraries.txt"
+for folder in "$stage/linux" "$stage/windows/licenses"; do
+  install -m644 THIRD-PARTY.txt "$stage/Native-libraries.txt" /rust/share/doc/rust/COPYRIGHT-library.html "$folder/"
+done
+
+install -m755 "$windows" "$stage/windows/Cold Freight.exe"
+install -m644 art/fonts/*.txt "$stage/windows/licenses/"
+sed 's/$/\r/' tools/portable/Play.txt > "$stage/windows/Play.txt"
+(
+  cd "$stage/windows"
+  touch -r /game/Cargo.toml 'Cold Freight.exe' Play.txt licenses/*
+  zip -q -X -9 ../Cold-Freight-Windows-x64.zip 'Cold Freight.exe' Play.txt licenses/*
+)
+unzip -tq "$stage/Cold-Freight-Windows-x64.zip"
+
+install -m755 "$linux" "$stage/linux/cold-freight"
+install -m755 tools/install-user "$stage/linux/tools/"
+install -m644 art/cold-freight.{desktop,svg} "$stage/linux/art/"
+install -m644 art/fonts/*.txt "$stage/linux/art/fonts/"
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$stage/linux" -cf - . | gzip -n -9 > "$stage/game.tgz"
+sum=$(sha256sum < "$stage/game.tgz")
+sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/${sum%% *}/g" tools/installer.sh > "$stage/Cold-Freight.run"
+base64 "$stage/game.tgz" >> "$stage/Cold-Freight.run"
+bash "$stage/Cold-Freight.run" --check
+install -m755 "$stage/Cold-Freight.run" /work/dist/
+install -m644 "$stage/Cold-Freight-Windows-x64.zip" /work/dist/
+cd /work/dist
+sha256sum Cold-Freight.run Cold-Freight-Windows-x64.zip | tee SHA256SUMS

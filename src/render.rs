@@ -22,7 +22,16 @@ unsafe extern "C" {
     #[link_name = "box"]
     fn raw_box(x: f32, y: f32, w: f32, h: f32, c: u32, a: i32);
     fn seg(x: f32, y: f32, u: f32, v: f32, col: u32, a: i32);
-    fn txt(msg: *const c_char, x: f32, y: f32, size: i32, col: u32, align: i32, font: i32);
+    fn txt(
+        msg: *const c_char,
+        x: f32,
+        y: f32,
+        size: i32,
+        col: u32,
+        align: i32,
+        font: i32,
+        max_width: f32,
+    );
     fn image(k: i32, v: i32, n: i32, skin: i32, x: f32, y: f32, z: f32, a: f32, rot: f32);
 }
 const DARK: u32 = 0x101415;
@@ -41,7 +50,7 @@ fn line(a: V, b: V, col: u32, alpha: i32) {
 }
 fn text(x: f32, y: f32, size: i32, col: u32, align: i32, font: i32, s: &str) {
     let s = CString::new(s).unwrap();
-    unsafe { txt(s.as_ptr(), x, y, size, col, align, font) }
+    unsafe { txt(s.as_ptr(), x, y, size, col, align, font, 0.) }
 }
 fn label(x: f32, y: f32, size: i32, col: u32, s: &str) {
     text(x, y, size, col, 0, 0, s)
@@ -272,6 +281,40 @@ fn remains(r: &Raid, i: usize) {
         rect(p.x - 4., p.y + 12., 8., 2., c, 230);
     }
 }
+// Flicker, drifting sparks and smoke follow a local phase. Rendering must
+// never advance the simulation RNG or create additional collision geometry.
+fn firelight(p: V, scale: f32, t: f32, power: f32) {
+    let glow = (0.85 + 0.08 * (t * 12.1).sin() + 0.06 * (t * 21.8).cos()) * power;
+    pic(22, 3, 0, 0, p, scale * 0.98, glow * 0.39);
+    pic(22, 1, 0, 0, p, scale * 0.38, glow * 0.61);
+    for i in 0..3 {
+        let f = (t * 0.43 + i as f32 / 3.).fract();
+        let at = p + v(9. * f + 29. * f * f, -8. - f * 93.) * scale;
+        pic(
+            19,
+            1,
+            0,
+            0,
+            at,
+            (0.31 + 0.52 * f) * scale,
+            power * (1. - f) * 0.52,
+        );
+    }
+    for i in 0..13 {
+        let j = i as f32;
+        let f = (t * (0.72 + j * 0.021) + j * 0.38).fract();
+        let at = p + v(
+            (j * 3.7 + f * 5.).sin() * 12. + f * f * 24.,
+            -f * (33. + j * 5.),
+        ) * scale;
+        line(
+            at,
+            at + v(1., -2.) * scale,
+            if i % 3 == 0 { 0xffdb7c } else { 0xff6b1a },
+            (245. * power * (1. - f)) as i32,
+        );
+    }
+}
 fn render_raid(base: &Profile, m: &Map, k: &Keys) {
     let r = base.live.as_ref().unwrap();
     let z = r.scale();
@@ -468,19 +511,21 @@ fn render_raid(base: &Profile, m: &Map, k: &Keys) {
                     1.
                 };
                 let variation = match b.k {
-                    3 => {
-                        if b.w.max(b.h) > 5 {
-                            ((b.p.x as i32 / 11) * 3 + (b.p.y as i32 / 11) + i as i32) % 4
-                        } else {
-                            0
-                        }
-                    }
-                    4 | 5 | 7 | 8 | 10 | 11 | 14 => {
+                    3..=5 | 7..=14 => {
                         ((b.p.x as i32 * 37 + b.p.y as i32 * 7 + i as i32 * 13) / 5 + b.n) % 4
                     }
                     _ => b.n,
                 };
                 pic(b.k, b.w * 16 + b.h, variation, skin, screen(b.p), z, a);
+                if b.k == 13 && matches!(m.z, 3 | 9) && variation != 3 {
+                    let center = screen(b.p + v(b.w as f32, b.h as f32) * 0.5);
+                    let offset = if variation % 2 == 0 && m.z == 3 {
+                        v(-13., -19.)
+                    } else {
+                        v(-12., 3.)
+                    };
+                    firelight(center + offset * z, z * 0.65, r.time + b.p.y, 0.55 * a);
+                }
                 if b.k == LANDMARK {
                     let c = screen(b.p + v(b.w as f32, b.h as f32) * 0.5);
                     let phase = r.time + b.p.x * 0.3 + b.p.y * 0.86;
@@ -548,7 +593,6 @@ fn render_raid(base: &Profile, m: &Map, k: &Keys) {
             _ => human(r, k, None),
         }
     }
-    unsafe { submit_actors() }
     if r.weather == 2 {
         rect(0., 0., 1440., 810., 0x07182a, 74)
     } else if r.weather == 3 {
@@ -559,53 +603,45 @@ fn render_raid(base: &Profile, m: &Map, k: &Keys) {
         if !within(p, 151.) {
             continue;
         }
-        let cold = matches!(m.z, 7 | 11 | 10);
-        let lamp = if cold {
-            2
-        } else if m.z == 3 {
-            3
-        } else {
-            1
-        };
-        let power = (0.84 + 0.07 * (u.x * 7. + r.time * 4.).sin())
-            * if (u.x + u.y) as i32 % 3 == 0 {
-                0.41
-            } else {
-                1.
-            };
-        let col = if cold { 0xb0efff } else { 0xffce85 };
-        if m.z == 11 || m.z == 7 {
-            let u = p - v(0., 46. * z);
-            pic(22, lamp, 0, 0, u, 0.7 * z, power * 0.44);
-            rect(u.x - 18., u.y - 2., 36., 5., DARK, 227);
-            rect(u.x - 16., u.y, 32., 2., col, 255);
-            for j in 0..4 {
-                rect(
-                    p.x - 16. + j as f32 * 2.,
-                    p.y - j as f32 * 3.,
-                    26.,
-                    1.,
-                    col,
-                    60 - j * 10,
-                );
-            }
+        let phase = r.time + u.x * 0.41 + u.y * 0.23;
+        let fixture = (u.x * 13. + u.y * 7.) as usize % 5;
+        if m.z == 11 || (m.z == 7 && fixture > 2) {
+            let tint = if fixture == 0 { 4 } else { 2 };
+            let lamp = p - v(0., 46. * z);
+            pic(22, tint, 0, 0, lamp, 0.72 * z, 0.37);
+            rect(lamp.x - 18., lamp.y - 2., 36., 5., DARK, 227);
+            rect(
+                lamp.x - 16.,
+                lamp.y,
+                32.,
+                2.,
+                if tint == 2 { 0xaff1fc } else { 0xff6138 },
+                255,
+            );
             continue;
         }
-        rect(p.x - 3. * z, p.y - 76. * z, 5. * z, 76. * z, DARK, 238);
-        rect(p.x - 3. * z, p.y - 76. * z, z, 70. * z, 0x738288, 220);
-        rect(p.x - 7. * z, p.y - 9. * z, 14. * z, 9. * z, DARK, 225);
-        rect(p.x - 13. * z, p.y - 79. * z, 26. * z, 8. * z, DARK, 255);
-        rect(p.x - 11. * z, p.y - 76. * z, 22. * z, 4. * z, col, 255);
-        pic(22, lamp, 0, 0, p - v(0., 75. * z), 0.46 * z, power * 0.84);
-        pic(
-            22,
-            lamp,
-            0,
-            0,
-            p,
-            1.38 * z,
-            power * if r.weather == 2 { 0.52 } else { 0.31 },
-        );
+        let id = if fixture < 2 {
+            1
+        } else if matches!(m.z, 3 | 6 | 8 | 9 | 12) {
+            6
+        } else {
+            0
+        };
+        let power = 0.91 + (phase * 3.2).sin() * 0.07;
+        pic(22, 3, 0, 0, p, z * 1.55, power * 0.29);
+        pic(36, id, 0, 0, p, z, 1.);
+        if id == 1 {
+            let at = p + v(27., -64.) * z;
+            pic(22, 1, 0, 0, at, z * 0.68, power * 0.5);
+            pic(22, 0, 0, 0, at, z * 0.22, power * 0.52);
+        } else {
+            firelight(
+                p - v(0., if id == 6 { 49. } else { 37. }) * z,
+                z,
+                phase,
+                power,
+            );
+        }
     }
     // Small incandescent axle signals and broken highlights along the quay.
     for &(origin, t, _) in &m.tiles {
@@ -638,6 +674,7 @@ fn render_raid(base: &Profile, m: &Map, k: &Keys) {
             rect(p.x - 4., p.y - 17. * z, 8., 3., 0xffba62, 240);
         }
     }
+    unsafe { submit_actors() }
     // Look up only poses submitted by this frame's visibility pass.
     let barrel = |i: usize, pos: V| {
         let mut tip = [0f32; 2];
@@ -781,16 +818,7 @@ fn render_raid(base: &Profile, m: &Map, k: &Keys) {
     if r.bleed || r.hurt > 0. {
         wounds(r, 1.);
     } else {
-        for i in 0..32 {
-            let col = DARK;
-            let a = 32 - i;
-            for y in [i as f32 * 4., 806. - i as f32 * 4.] {
-                rect(0., y, 1440., 4., col, a)
-            }
-            for x in [i as f32 * 5., 1435. - i as f32 * 5.] {
-                rect(x, 0., 5., 810., col, a)
-            }
-        }
+        pic(37, 0, 0, 0, v(0., 0.), 2., 1.);
     }
     if !r.pack {
         hud(base, m, k)
@@ -981,15 +1009,21 @@ fn hud(base: &Profile, m: &Map, k: &Keys) {
     );
     for (i, id) in [39, 36, 37, 38].into_iter().enumerate() {
         let x = 510. + i as f32 * 106.;
-        panel(x, 732., 99., 52.);
-        code(x + 9., 748., 15, GOLD, &(i + 3).to_string());
-        icon(it(id, 1), x + 45., 758., 42., 42.);
+        let n = count(&r.kit, id);
+        let style = if n > 0 {
+            Finish::Navigation
+        } else {
+            Finish::Disabled
+        };
+        pic(35, style as i32 * 4, 99, 52, v(x, 732.), 1., 0.95);
+        keycap(x + 32., 758., &(i + 3).to_string());
+        icon(it(id, 1), x + 54., 758., 38., 38.);
         right(
             x + 88.,
             758.,
             17,
-            if count(&r.kit, id) > 0 { WHITE } else { LIGHT },
-            &count(&r.kit, id).to_string(),
+            if n > 0 { WHITE } else { LIGHT },
+            &n.to_string(),
         );
     }
     panel(1244., 26., 170., 49.);
@@ -1020,8 +1054,17 @@ fn hud(base: &Profile, m: &Map, k: &Keys) {
         label(46., 117., 14, GOLD, CONTRACTS[base.job()]);
         label(46., 145., 13, LIGHT, "Hold G  Briefing     TAB  Pack")
     } else {
-        panel(27., 26., 152., 36.);
-        label(44., 44., 14, LIGHT, "G   BRIEFING")
+        pic(
+            35,
+            Finish::Navigation as i32 * 4,
+            145,
+            38,
+            v(27., 26.),
+            1.,
+            0.94,
+        );
+        keycap(61., 45., "G");
+        display(79., 44., 17, WHITE, "BRIEFING")
     }
     let mut prog = 0.;
     let msg = if r.extract > 0. {
@@ -1050,15 +1093,30 @@ fn hud(base: &Profile, m: &Map, k: &Keys) {
     };
     if !msg.is_empty() {
         let w = (msg.len() as f32 * 9.6 + 40.).max(234.);
-        panel(720. - w / 2., 499., w, 41.);
+        let prompt = msg.strip_prefix("E   ");
+        let x = 720. - w / 2.;
+        if prompt.is_some() {
+            pic(
+                35,
+                Finish::Navigation as i32 * 4,
+                w as i32,
+                41,
+                v(x, 499.),
+                1.,
+                0.97,
+            );
+            keycap(x + 34., 519., "E");
+        } else {
+            panel(x, 499., w, 41.);
+        }
         text(
-            720.,
+            if prompt.is_some() { 741. } else { 720. },
             519.,
             17,
             if r.extract > 0. { GREEN } else { WHITE },
             1,
             0,
-            &msg,
+            prompt.unwrap_or(&msg),
         );
         rect(720. - w / 2., 537., w * prog, 4., GREEN, 255)
     }

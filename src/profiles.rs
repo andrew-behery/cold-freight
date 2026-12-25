@@ -2,8 +2,37 @@
 // left in place so upgrading needs no migration or second copy. Filenames
 // are numeric IDs only. A callsign is never used to build a filesystem path.
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+
+// Saves belong to the person playing, even when the game folder is read-only.
+fn profile_root() -> io::Result<PathBuf> {
+    let absolute = |key: &str| std::env::var_os(key).map(PathBuf::from).filter(|p| p.is_absolute());
+    #[cfg(windows)]
+    let root = absolute("LOCALAPPDATA")
+        .or_else(|| absolute("USERPROFILE").map(|p| p.join("AppData").join("Local")))
+        .map(|p| p.join("Cold Freight"));
+    #[cfg(not(windows))]
+    let root = absolute("XDG_DATA_HOME")
+        .or_else(|| absolute("HOME").map(|p| p.join(".local/share")))
+        .map(|p| p.join("cold-freight"));
+    root.ok_or_else(|| io::Error::other("Could not locate your local application data folder."))
+}
+
+fn lock_profiles(root: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(root)?;
+    let mut options = fs::OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let lock = options.open(root.join("profile.lock"))?;
+    lock.try_lock().map_err(|error| match error {
+        fs::TryLockError::WouldBlock => io::Error::other("Cold Freight is already running."),
+        fs::TryLockError::Error(e) => e,
+    })?;
+    Ok(lock)
+}
 
 const MAX_NAME: usize = 16;
 const PAGE_SIZE: usize = 5;
@@ -29,11 +58,11 @@ fn valid_name(s: &str) -> bool {
 // prevents following a leftover temporary file or symlink after an interruption.
 fn write_local(path: &Path, data: &[u8], new: bool) -> io::Result<()> {
     let temp = path.with_extension(format!("{}.tmp", seed_now()));
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&temp)?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut f = options.open(&temp)?;
     let result = (|| {
         f.write_all(data)?;
         // File replacement is atomic. Avoid synchronous disk flushes in
@@ -41,6 +70,8 @@ fn write_local(path: &Path, data: &[u8], new: bool) -> io::Result<()> {
         if new {
             f.sync_data()?;
         }
+        // Release the Windows file handle before publishing or replacing it.
+        drop(f);
         if new {
             // Atomic create without clobbering an existing save.
             fs::hard_link(&temp, path)

@@ -130,10 +130,28 @@ fn verify() {
     shoot(&mut game, "areas");
     game.act(Cmd::Page(GEAR));
     shoot(&mut game, "gear");
+    // Exercise the new faceplates with the same pointer path as a real click.
+    // Tapping a disabled pager or tier must never move inventory or buy gear.
+    let inventory_before = serde_json::to_vec(&game.b).unwrap();
+    click(&mut game, 1298., 228.);
+    assert_eq!(game.ui.scroll[1], 0);
+    click(&mut game, 1341., 228.);
+    assert_eq!(game.ui.scroll[1], 1);
+    assert!(game.ui.down(Cmd::Scroll(1, 1)));
+    click(&mut game, 1298., 228.);
+    assert_eq!(game.ui.scroll[1], 0);
+    assert_eq!(inventory_before, serde_json::to_vec(&game.b).unwrap());
     game.act(Cmd::Page(RECORD));
     shoot(&mut game, "record");
     game.act(Cmd::Page(STORE));
     shoot(&mut game, "trader");
+    click(&mut game, 791., 225.);
+    assert!(game.ui.down(Cmd::Shop(0)));
+    shoot(&mut game, "pressed");
+    game.ui.t += 0.14;
+    assert!(!game.ui.down(Cmd::Shop(0)));
+    shoot(&mut game, "hover");
+    game.k.cursor = v(212., 430.);
     if std::env::var_os("FREIGHT_SHOTS").is_some() {
         for j in 1..5 {
             game.act(Cmd::Shop(j));
@@ -146,6 +164,10 @@ fn verify() {
     game.act(Cmd::Fit(24));
     assert_eq!(game.b.kit[0].mods, 17);
     shoot(&mut game, "bench");
+    click(&mut game, 1230., 337.);
+    assert!(game.ui.hover.is_none());
+    assert_eq!(game.b.kit[0].mods, 17);
+    println!("Button states, paging and locked equipment passed.");
     let kit_before = serde_json::to_vec(&game.b).unwrap();
     game.k.cursor = v(880., 343.);
     shoot(&mut game, "compare");
@@ -561,14 +583,12 @@ fn benchmark(legacy: bool) {
         times[228],
         times[239]
     );
-    println!(
-        "{}",
-        fs::read_to_string("/proc/self/status")
-            .unwrap()
-            .lines()
-            .find(|s| s.starts_with("VmHWM"))
-            .unwrap()
-    );
+    #[cfg(target_os = "linux")]
+    if let Ok(status) = fs::read_to_string("/proc/self/status")
+        && let Some(line) = status.lines().find(|s| s.starts_with("VmHWM"))
+    {
+        println!("{line}");
+    }
     unsafe { discard_map(-1) }
 }
 
@@ -576,13 +596,17 @@ fn benchmark(legacy: bool) {
 struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {
+        #[cfg(unix)]
         use std::os::unix::fs::DirBuilderExt;
         let path = std::env::temp_dir().join(format!(
             "cold-freight-check-{}-{}",
             std::process::id(),
             seed_now()
         ));
+        #[cfg(unix)]
         fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
+        #[cfg(not(unix))]
+        fs::create_dir(&path).unwrap();
         Self(path)
     }
 }

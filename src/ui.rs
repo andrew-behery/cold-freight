@@ -43,6 +43,8 @@ struct UI {
     page: i32,
     prior: i32,
     hover: Option<Cmd>,
+    previous: Option<Cmd>,
+    focus_time: f32,
     cursor: V,
     scroll: [usize; 2],
     max: [usize; 2],
@@ -82,6 +84,8 @@ impl UI {
             page: MENU,
             prior: MENU,
             hover: None,
+            previous: None,
+            focus_time: 0.,
             cursor: v(0., 0.),
             scroll: [0; 2],
             max: [0; 2],
@@ -99,77 +103,12 @@ impl UI {
             self.prior = self.page
         }
         self.page = next;
+        self.pressed = None;
         self.scroll = [0; 2];
         self.max = [0; 2];
         self.note.clear();
         self.confirm = false;
         self.hover = None
-    }
-    #[allow(clippy::too_many_arguments)] // Geometry and behavior are specified together at each call site.
-    fn button(&mut self, x: f32, y: f32, w: f32, h: f32, name: &str, cmd: Cmd, on: bool) {
-        let warn = matches!(
-            cmd,
-            Cmd::Wipe
-                | Cmd::Forfeit
-                | Cmd::Drop(_)
-                | Cmd::Profiles(ProfileCmd::Delete | ProfileCmd::Erase)
-        );
-        let disabled = name.starts_with("Tier ")
-            || matches!(cmd,Cmd::Scroll(j,d) if (d<0&&self.scroll[j]==0)||(d>0&&self.scroll[j]==self.max[j]));
-        let hot = !disabled && self.target(x, y, w, h, cmd);
-        let pressed = self.down(cmd);
-        let bg = if disabled {
-            0x232a2c
-        } else if pressed {
-            0xbc8641
-        } else if hot && warn {
-            0xd58268
-        } else if hot {
-            0xe4e3d5
-        } else if on {
-            GOLD
-        } else if warn {
-            0x3d2a26
-        } else {
-            0x333c3d
-        };
-        rect(x, y, w, h, bg, if on || hot { 255 } else { 220 });
-        rect(
-            x,
-            y,
-            w,
-            1.,
-            if warn { RED } else { WHITE },
-            if disabled { 30 } else { 75 },
-        );
-        rect(x, y + h - 2., w, 2., 0x050809, 70);
-        if on || hot {
-            rect(x + 1., y + 3., 2., h - 6., DARK, 110);
-        }
-        let col = if disabled {
-            0x899493
-        } else if hot || on || pressed {
-            DARK
-        } else if warn {
-            0xf2ac96
-        } else {
-            WHITE
-        };
-        text(
-            x + w * 0.5,
-            y + h * 0.5 - 1. + if pressed { 2. } else { 0. },
-            if h >= 46. {
-                21
-            } else if w < 80. {
-                14
-            } else {
-                15
-            },
-            col,
-            1,
-            i32::from(h >= 46.),
-            name,
-        );
     }
     fn target(&mut self, x: f32, y: f32, w: f32, h: f32, cmd: Cmd) -> bool {
         let hot = self.cursor.x >= x
@@ -177,6 +116,9 @@ impl UI {
             && self.cursor.y >= y
             && self.cursor.y < y + h;
         if hot {
+            if self.previous != Some(cmd) {
+                self.focus_time = self.t
+            }
             self.hover = Some(cmd)
         }
         hot
@@ -196,23 +138,20 @@ impl UI {
         code(x + 30., 54., 14, WHITE, "NORTH LINE   /   SOLO EXTRACTION");
         let open = Cmd::Profiles(ProfileCmd::Open);
         let hot = self.target(x, 302., 354., 41., open);
-        rect(x, 302., 354., 41., if hot { LIT } else { DARK }, 208);
-        rect(x, 302., 3., 41., if hot { GOLD } else { GREEN }, 230);
-        label(
-            x + 17.,
-            322.,
-            if b.callsign.len() > 13 { 13 } else { 16 },
-            WHITE,
-            &b.callsign,
-        );
+        let baseline = self.plate(v(x, 302.), v(354., 41.), open, Finish::Steel);
+        symbol(13, x + 21., baseline, 21.);
+        keycap(x + 342., baseline + 1., "P");
+        // Even sixteen wide capitals must leave room for the profile shortcut.
+        let callsign = CString::new(b.callsign.as_str()).unwrap();
+        unsafe { txt(callsign.as_ptr(), x + 41., baseline, 16, WHITE, 0, 0, 186.) }
         text(
-            x + 339.,
-            322.,
+            x + 306.,
+            baseline,
             14,
             if hot { WHITE } else { GOLD },
             2,
             2,
-            "PROFILES  [P]",
+            "PROFILES",
         );
         let active = b.live.is_some();
         let mut nav = vec![(if active { "RESUME RAID" } else { "DEPLOY" }, Cmd::Play, 0)];
@@ -230,7 +169,6 @@ impl UI {
             };
             let h = if i == 0 { 56. } else { 41. };
             let hot = self.target(x, y, 354., h, *cmd);
-            let pressed = self.down(*cmd);
             let c = if i == 0 {
                 DARK
             } else if hot {
@@ -238,23 +176,12 @@ impl UI {
             } else {
                 WHITE
             };
-            rect(
-                x,
-                y,
-                354.,
-                h,
-                if pressed {
-                    0x99733f
-                } else if i == 0 {
-                    if hot { 0xfed390 } else { GOLD }
-                } else if hot {
-                    LIT
-                } else {
-                    DARK
-                },
-                if i == 0 { 255 } else { 183 },
-            );
-            let cy = y + h / 2. + if pressed { 1. } else { 0. };
+            let finish = if i == 0 {
+                Finish::Deploy
+            } else {
+                Finish::Navigation
+            };
+            let cy = self.plate(v(x, y), v(354., h), *cmd, finish) + 1.;
             symbol(*glyph as i32, x + 27., cy, if i == 0 { 29. } else { 24. });
             display(
                 x + 55.,
@@ -264,21 +191,11 @@ impl UI {
                 &name.to_uppercase(),
             );
             if i == 0 {
-                code(x + 279., cy, 14, DARK, "SPACE")
+                keycap(x + 339., cy, "SPACE");
+            } else if *glyph == 6 {
+                keycap(x + 339., cy, "?");
             } else {
-                rect(x, y + h, 354., 1., LIGHT, 54);
-                text(
-                    x + 333.,
-                    cy,
-                    16,
-                    if hot { GOLD } else { LIGHT },
-                    2,
-                    2,
-                    if *glyph == 6 { "?" } else { "›" },
-                );
-                if hot {
-                    rect(x, y, 3., h, GOLD, 255)
-                }
+                text(x + 333., cy, 16, if hot { GOLD } else { LIGHT }, 2, 2, "›");
             }
         }
         if !active && weapon(kit, 0).is_none() && weapon(&b.locker, 0).is_some() {
@@ -338,6 +255,7 @@ impl UI {
         }
     }
     fn draw(&mut self, b: &Profile, m: Option<&Map>, k: &Keys, files: Option<&Profiles>) {
+        self.previous = self.hover;
         self.hover = None;
         self.cursor = k.cursor;
         let z = &ZONES[b.zone];
@@ -394,10 +312,16 @@ impl UI {
                 let index = i as i32 + 1;
                 let selected = self.page == index;
                 let hot = self.target(x, 130., 192., 48., Cmd::Page(index));
-                if hot || selected {
-                    rect(x, 130., 192., 48., LIT, if hot { 196 } else { 110 });
-                    rect(x, 175., 192., 3., GOLD, 255)
-                }
+                self.plate(
+                    v(x, 130.),
+                    v(190., 48.),
+                    Cmd::Page(index),
+                    if selected {
+                        Finish::Selected
+                    } else {
+                        Finish::Tab
+                    },
+                );
                 symbol(index, x + 25., 154., 23.);
                 display(
                     x + 48.,
@@ -421,21 +345,17 @@ impl UI {
                     let start = self.list(0, "Insertion district", 13, 9);
                     for (i, u) in ZONES.iter().enumerate().skip(start).take(9) {
                         let y = 254. + (i - start) as f32 * 48.;
-                        let hot = self.cursor.x > 67.
-                            && self.cursor.x < 699.
-                            && self.cursor.y > y
-                            && self.cursor.y < y + 46.;
-                        if hot {
-                            self.hover = Some(Cmd::Zone(i))
-                        }
+                        self.target(67., y, 632., 46., Cmd::Zone(i));
                         let selected = i == b.zone;
-                        rect(
-                            67.,
-                            y,
-                            632.,
-                            46.,
-                            if hot || selected { LIT } else { PANEL },
-                            240,
+                        self.plate(
+                            v(67., y),
+                            v(632., 46.),
+                            Cmd::Zone(i),
+                            if selected {
+                                Finish::Selected
+                            } else {
+                                Finish::Row
+                            },
                         );
                         label(
                             86.,
@@ -1196,4 +1116,5 @@ impl UI {
     }
 }
 
+include!("controls.rs");
 include!("profile_ui.rs");

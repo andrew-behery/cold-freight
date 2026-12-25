@@ -1,31 +1,35 @@
 # Cold Freight
 
-**A single-player isometric extraction shooter for Linux.** Choose your kit, raid one of 13 districts and find a working exit before the gates seal. Die and you lose everything you carried. Runs natively and offline with mouse and keyboard.
+**An offline, single-player extraction shooter for Windows and Linux.** Pick a loadout, enter one of 13 districts and find a working exit before the gates seal. Make it out and the loot is yours. Die and you lose what you carried.
 
-[Download the Omarchy installer](https://github.com/andrew-behery/cold-freight/releases/latest/download/Cold-Freight.run) · [Release notes and checksums](https://github.com/andrew-behery/cold-freight/releases/latest)
+| Download | Runs on | Start playing |
+| --- | --- | --- |
+| **[Windows ZIP](https://github.com/andrew-behery/cold-freight/releases/latest/download/Cold-Freight-Windows-x64.zip)** | Windows 10 or 11, Intel or AMD x64 | Choose **Extract All**, then double-click **Cold Freight.exe**. |
+| **[Linux installer](https://github.com/andrew-behery/cold-freight/releases/latest/download/Cold-Freight.run)** | Linux x86_64, glibc 2.35+, Wayland or X11 | Run `bash ~/Downloads/Cold-Freight.run`, then open **Cold Freight** from the app launcher. |
 
-## Play on Omarchy or Arch Linux
+[Release notes](https://github.com/andrew-behery/cold-freight/releases/latest) · [SHA-256 checksums](https://github.com/andrew-behery/cold-freight/releases/latest/download/SHA256SUMS) · [First raid](#first-raid) · [Controls](#controls)
 
-For a current **x86_64** machine, download **Cold-Freight.run** above. Open a terminal and run this command if you saved the file in Downloads.
+Both downloads include the game's art, sound, fonts and rendering libraries. You can play with a mouse and keyboard without a GitHub account, a compiler or an internet connection.
+
+![Cold Freight title screen with a winter operator overlooking the Switchyard](docs/images/menu.webp)
+
+## Install and update
+
+**Windows** — Save the ZIP, right-click it and select **Extract All**. Launch **Cold Freight.exe** from the extracted folder. The ZIP also includes `Play.txt` with the controls. To update, close the game and extract the new ZIP to a fresh folder. To uninstall, delete the extracted folder. Your saves live outside it.
+
+The Windows game is unsigned. Download from this repository's Releases page. To check your copy, open PowerShell in the download folder and compare the result of `Get-FileHash .\Cold-Freight-Windows-x64.zip -Algorithm SHA256` with the Windows line in `SHA256SUMS`.
+
+**Linux** — Download `Cold-Freight.run` and run the following command as your normal desktop user. Adjust the path if you saved it elsewhere.
 
 ```bash
 bash ~/Downloads/Cold-Freight.run
 ```
 
-Or download and install directly from a terminal with one command.
+The installer checks its payload, adds the launcher entry and installs the game at `~/.local/bin/cold-freight`. It needs Bash, standard GNU utilities, tar, gzip, glibc 2.35 or newer and `libgcc_s.so.1`. It does not call a package manager or require sudo. The release targets desktop distributions such as Ubuntu 22.04+, Debian 12+, Fedora and Arch Linux.
 
-```bash
-curl -fLO https://github.com/andrew-behery/cold-freight/releases/latest/download/Cold-Freight.run && bash Cold-Freight.run
-```
-
-Open the app launcher, search for **Cold Freight** and press Enter. You can also run `~/.local/bin/cold-freight`. Type a callsign on first launch and press Enter to create your operator.
-
-- **No compilation or GitHub account required.** Run the installer as your normal desktop user. It verifies the bundled archive and adds a launcher entry. If a runtime library is missing, it offers to install the missing packages via Omarchy or pacman.
-- **Update** by closing the game and running the latest installer again. It leaves your profiles alone.
-- **Uninstall** with `bash ~/Downloads/Cold-Freight.run --uninstall`, adjusting the path if needed. Your saves stay on disk.
-- To check the download, place both release files in the same folder and run `sha256sum -c Cold-Freight.run.sha256` there. If the game fails to open, update your system and run `~/.local/bin/cold-freight --verify` in a terminal for diagnostics.
-
-![The Cold Freight shelter menu](docs/images/menu.webp)
+- To check the download, save `SHA256SUMS` beside the installer and run `sha256sum -c --ignore-missing SHA256SUMS` in that folder.
+- To update, close the game and run the latest installer again.
+- To uninstall, run `bash ~/Downloads/Cold-Freight.run --uninstall`. Your saves stay on disk.
 
 ## Profiles and saves
 
@@ -42,17 +46,26 @@ Each operator has a separate locker, loadout, credits, trader standing, audio se
 | Delete | Open the confirmation screen. Only clicking **Delete permanently** erases the selected save |
 | Esc | Cancel or go back |
 
-Saves are local to your Linux account. With the game closed, back up the entire `~/.local/share/cold-freight/` directory, or `$XDG_DATA_HOME/cold-freight/` if configured. Older single-career saves appear automatically as **Operator 01** and stay in `career.json`. New profiles have individual files under `profiles/`. The `active` file remembers your choice. Deleting a profile permanently removes its gear, progress and saved raid.
+To back up your operators, close the game and copy the entire save folder for your account.
+
+| System | Save folder |
+| --- | --- |
+| Windows | Paste `%LOCALAPPDATA%\Cold Freight` into the File Explorer address bar. |
+| Linux | `~/.local/share/cold-freight/` or `$XDG_DATA_HOME/cold-freight/` if configured |
+
+Older single-career saves appear automatically as **Operator 01** and stay in `career.json`. New profiles have individual files under `profiles/`. The `active` file remembers your choice. Deleting a profile permanently removes its gear, progress and saved raid.
 
 ![Two separate operators, one with a raid on hold](docs/images/profiles.webp)
 
 ## First raid
 
-Open **Cold Freight** from the application launcher. Press **Space** to deploy with your current kit. The first raid starts at the Signal box in Switchyard. Search the transit bag at your feet with **E**, press **T** to take its contents and **Tab** to close your pack. Looting leaves you vulnerable.
+On first launch, type a callsign and press **Enter** to create your operator. Press **Space** to deploy with your current kit. The first raid starts at the Signal box in Switchyard. Search the transit bag at your feet with **E**, press **T** to take its contents and **Tab** to close your pack. Looting leaves you vulnerable.
 
 Hold **G** to review the two active gate names and your optional contract. There is no map or HUD route. Look for signs around the perimeter and the green light at an open gate. Stay inside for five continuous seconds before the timer expires. Leaving the area resets that countdown.
 
 Death, timeout and confirmed forfeiture destroy the entire carried inventory, including fitted parts and anything you picked up. All locker contents, credits and trader standing survive. Quitting preserves the current raid. The game saves at deployment, at inventory changes, every 1.5 seconds in a raid and on exit.
+
+![Two operators cross paths between the rail cars at Switchyard](docs/images/yard.webp)
 
 ## Controls
 
@@ -104,23 +117,44 @@ A hit flashes red. Bleeding leaves a pulsing red rim, including while you search
 
 ![A wounded operator extracting in Switchyard](docs/images/wounded.webp)
 
+![The player and five patrol roles from eight directions](docs/images/roster.webp)
+
 Fallen operators retain the kit they wore when shot. A small marker below them indicates remaining loot. Bodies from old games use the recorded role and any equipment still in the inventory.
 
 ## Build and verify
 
-The game uses Rust for simulation and UI, C++ for SDL3 integration and Cairo for drawing the texture atlas. Only serde and serde_json are direct Cargo dependencies. The Linux binary embeds its maps, art, fonts and audio. The runtime uses system SDL3, Cairo, FreeType, libwebp and GCC runtime libraries.
+### Local Linux build
 
-On Omarchy, install the build tools with `omarchy pkg add base-devel sdl3 cairo freetype2 libwebp desktop-file-utils`. With mise installed, run these commands in the repository. Only the initial Rust toolchain setup and dependency fetch need a connection.
+The simulation and UI use Rust. A C++20 layer handles SDL3, Cairo and the character renderer. For a local development build, install a current stable Rust toolchain, a C++20 compiler, pkg-config, `cwebp` and development headers for SDL3, Cairo with FreeType, and libwebp. If using mise, run these commands in a shell with `rust@stable` active.
 
 ```sh
-mise x rust@stable -- cargo fetch --locked
-mise x rust@stable -- cargo test --release --locked --offline
-mise x rust@stable -- cargo clippy --locked --offline --all-targets -- -D warnings
+cargo fetch --locked
+cargo test --release --locked --offline
+cargo clippy --locked --offline --all-targets -- -D warnings
 ./install
 ~/.local/bin/cold-freight --verify
 ```
 
-Build a self-contained installer with `tools/package`. This writes `dist/Cold-Freight.run` and a SHA-256 file. Run `tools/test-installer` to exercise a clean install, a truncated download, an update, the packaged verifier and uninstall in a disposable home. Generate these preview images with `tools/screenshots`.
+### Build both release downloads
+
+Use an x86_64 Linux host with rootless Podman, Rust via rustup, Cargo, curl, Bash and standard GNU utilities. Run these commands from the checkout.
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+rustup component add rust-docs
+tools/package
+```
+
+The builder checks the [source archive hashes](tools/portable/sources), vendors the locked Rust dependencies and builds the [Ubuntu 22.04 container](tools/portable/Containerfile). It compiles both games with networking disabled. The Linux build loads the desktop's Wayland, X11 and audio drivers at runtime. The Windows build uses MinGW and embeds the icon, manifest and version information. Packaging checks the imported libraries and exercises the Linux installer in an isolated home.
+
+The files in `dist/` are `Cold-Freight-Windows-x64.zip`, `Cold-Freight.run` and `SHA256SUMS`. Test an existing download with `tools/test-installer path/to/Cold-Freight.run` on Linux with desktop-file-utils installed. On Windows, open PowerShell in the extracted game folder and run the following check. Exit code zero means success.
+
+```powershell
+$test = Start-Process -FilePath '.\Cold Freight.exe' -ArgumentList '--verify' -Wait -PassThru -RedirectStandardOutput 'verification.txt' -RedirectStandardError 'renderer.txt'
+$test.ExitCode
+```
+
+### Gameplay checks
 
 Verification runs an isolated career under SDL's dummy video driver. Set `FREIGHT_1080=1` for 1920×1080 captures. The default verification size is 1440×810. Set `FREIGHT_GPU=1` to benchmark a hidden accelerated window on the current desktop. Set `FREIGHT_SHOTS` to a dedicated existing scratch directory for test captures and the isolated save. The benchmark disables vertical sync and waits for a pixel readback on each measured frame. Its timings measure rendering throughput. Actual display refresh and input latency depend on your system.
 
@@ -131,6 +165,10 @@ The game uses a fixed 120 Hz simulation and an independent render loop. Frame pa
 The original PNG masters live in `art/source`. The built-in ImageGen prompts are archived in [art/PROMPTS.md](art/PROMPTS.md). Clean Cargo builds encode those same masters to WebP locally with `cwebp` and embed the results via `src/assets.rs`. Edit the masters or source code, then run `./install`. No image service or project assets are needed at runtime.
 
 - `src/assets.hpp` loads sheets, extracts studio-matte icons and composes typography, station plates and the title mark.
+- `src/stencil.hpp` contains the original vector lettering for the logo, headings and controls. Small text falls back to the bundled fonts.
+- `src/controls.rs` pairs actions with icons, keycaps and interaction states. `src/controls.hpp` draws the cached iron faceplates. The same controls appear in the shelter, profile screens and field pack.
+- `src/ironworks.hpp` maps the transparent props in `ironworks.png` and the four materials in `masonry.png` onto existing cover, lamps and ground. The fires and cinders in `src/render.rs` follow the raid clock. They do not affect damage or visibility.
+- `src/crew_kit.hpp` builds the headgear and rigs for the player and the five patrol roles. Each pose uses its own depth buffer for contact shadows and rim lighting. The same equipment is drawn on a fallen operator.
 - `src/armory.hpp` draws ten profiles and the attachment combinations from the game's existing part mask.
 - `src/district.hpp` composes the floor, walls, fixtures and rolling stock with the original projection and collision dimensions. Detail changes use a renderer-local seed.
 - `src/layouts.rs` places functional cover. `src/landmarks.hpp` paints the corresponding structures, waterways, district edges and wound effects. Animation uses the raid clock and never draws from the simulation's random number generator.
@@ -138,6 +176,8 @@ The original PNG masters live in `art/source`. The built-in ImageGen prompts are
 - `src/actor.hpp` projects an articulated rig into depth-tested sprites with two worker threads on machines with four or more hardware threads. Only CPU rasterization runs on the workers. The main thread owns SDL textures and applies the visibility and placement decisions from `src/render.rs`. The operator samples the current pose every frame. Enemy pose updates are staggered at 40 Hz with immediate refresh for large turns, firing and equipment changes. Screen positions update every frame.
 - `FREIGHT_SHOTS` captures all 13 district centers, an equipment catalog, the operator and five enemy types from eight directions, actual movement, injury, aiming and reload frames, plus the shelter and raid flow. It also writes a temporary test profile, so keep the capture folder separate from the career directory.
 
-### Font licenses
+### Licenses and credits
 
-Open Sans SemiBold and Open Sans Condensed ExtraBold are distributed unmodified under the [SIL Open Font License 1.1](art/fonts/OpenSans-OFL.txt), copyright 2020 The Open Sans Project Authors. Liberation Mono Regular is distributed unmodified under the [SIL Open Font License 1.1](art/fonts/LiberationMono-LICENSE.txt), copyright 2010 Google Corporation and 2012 Red Hat, Inc. The installer copies both notices to `$XDG_DATA_HOME/licenses/cold-freight`, defaulting to `~/.local/share/licenses/cold-freight`. SDL3, Cairo, FreeType and libwebp are dynamically linked system libraries. The bundled font notices and [third-party notices](THIRD-PARTY.txt) accompany the installer. Artwork and audio were created for Cold Freight.
+Open Sans SemiBold and Open Sans Condensed ExtraBold are distributed unmodified under the [SIL Open Font License 1.1](art/fonts/OpenSans-OFL.txt), copyright 2020 The Open Sans Project Authors. Liberation Mono Regular is distributed unmodified under the [SIL Open Font License 1.1](art/fonts/LiberationMono-LICENSE.txt), copyright 2010 Google Corporation and 2012 Red Hat, Inc.
+
+See the [third-party notices](THIRD-PARTY.txt) for rendering libraries and source availability. Both downloads include license texts. Windows keeps them in the extracted `licenses` folder. Linux installs them under `$XDG_DATA_HOME/licenses/cold-freight`, defaulting to `~/.local/share/licenses/cold-freight`. Artwork and audio were created for Cold Freight.

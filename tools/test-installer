@@ -29,6 +29,8 @@ desktop-file-validate "$entry"
 grep -Fx "Exec=\"$game\"" "$entry"
 test -f "$XDG_DATA_HOME/icons/hicolor/scalable/apps/cold-freight.svg"
 test -f "$XDG_DATA_HOME/licenses/cold-freight/THIRD-PARTY.txt"
+test -s "$XDG_DATA_HOME/licenses/cold-freight/Native-libraries.txt"
+test -s "$XDG_DATA_HOME/licenses/cold-freight/COPYRIGHT-library.html"
 test ! -e "$save"
 "$game" --version
 mkdir -p "$save/profiles"
@@ -43,5 +45,6 @@ sha256sum -c snapshots.sha256
 bash "$installer" --uninstall
 test ! -e "$game"
 test ! -e "$entry"
+test ! -e "$XDG_DATA_HOME/licenses/cold-freight"
 sha256sum -c snapshots.sha256
 echo "Fresh install, offline launch checks, update, uninstall and save preservation passed."

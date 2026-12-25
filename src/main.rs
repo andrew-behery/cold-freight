@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 use serde::{Deserialize, Serialize};
 use std::{
     ffi::{CStr, CString, c_char},

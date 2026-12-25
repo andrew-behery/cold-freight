@@ -1,4 +1,31 @@
 use super::*;
+#[test]
+fn keycaps_preserve_costs_and_labels() {
+    assert_eq!(
+        legend("Return to shelter   SPACE"),
+        ("Return to shelter", Some("SPACE"))
+    );
+    assert_eq!(legend("New Profile     [N]"), ("New Profile", Some("N")));
+    assert_eq!(legend("Fit · 1200 cr"), ("Fit · 1200 cr", None));
+    assert_eq!(
+        legend("Sell trade goods    0 cr"),
+        ("Sell trade goods    0 cr", None)
+    );
+}
+
+#[test]
+fn button_feedback_stops_on_navigation() {
+    let mut ui = UI::new();
+    ui.pressed = Some((Cmd::Play, 0.115));
+    assert!(ui.down(Cmd::Play));
+    ui.goto(GEAR);
+    assert!(!ui.down(Cmd::Play));
+    ui.cursor = v(101., 15.);
+    assert!(!ui.target(0., 0., 100., 40., Cmd::Play));
+    assert!(ui.target(100., 0., 100., 40., Cmd::Back));
+    assert!(ui.hover == Some(Cmd::Back));
+}
+
 fn run() -> (Map, Raid) {
     let mut b = Profile::fresh(880);
     let m = b.deploy();
@@ -309,6 +336,28 @@ fn channels_allow_bullets_but_block_feet() {
 mod profiles {
     use super::*;
     use ProfileCmd::*;
+
+    #[test]
+    fn a_second_instance_cannot_write_the_same_profile_directory() {
+        let dir = Fixture::new();
+        let root = dir.0.join("Operator Δ").join("Cold Freight");
+        let lock = lock_profiles(&root).unwrap();
+        assert!(lock_profiles(&root).is_err());
+        drop(lock);
+        let _reopened = lock_profiles(&root).unwrap();
+    }
+
+    #[test]
+    fn new_saves_do_not_overwrite_existing_files_and_updates_are_clean() {
+        let dir = Fixture::new();
+        let file = dir.0.join("profile.json");
+        write_local(&file, b"first", true).unwrap();
+        assert!(write_local(&file, b"collision", true).is_err());
+        assert_eq!(fs::read(&file).unwrap(), b"first");
+        write_local(&file, b"update", false).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"update");
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+    }
 
     fn open_at(dir: &Fixture) -> Game {
         Game::open(dir.0.clone()).unwrap()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cold Freight @VERSION@ for Omarchy and Arch Linux x86_64.
+# Cold Freight @VERSION@ for Linux x86_64, glibc 2.35 or newer.
 # This file carries a compressed, checksummed game after the shell script.
 set -euo pipefail
 case "${1:-}" in

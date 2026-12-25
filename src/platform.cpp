@@ -1,4 +1,6 @@
+#define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
 #include <cairo/cairo.h>
 #include <string>
 #include <cmath>
@@ -60,17 +62,34 @@ static void paint(Texture t, float x, float y, float z, float alpha, float rot =
 }
 #include "paint.hpp"
 extern "C" {
+#ifdef _WIN32
+void show_startup_error(const char *message) {
+  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cold Freight", message, window);
+}
+#endif
 bool boot(bool headless) {
+  // Rust owns the native entry point on both platforms.
+  SDL_SetMainReady();
   const bool software = headless && !getenv("FREIGHT_GPU");
   if (software)
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
-  SDL_SetAppMetadata("Cold Freight", "1.1.0", "io.coldfreight.game");
+  SDL_SetAppMetadata("Cold Freight", FREIGHT_VERSION, "io.coldfreight.game");
   SDL_SetHint(SDL_HINT_APP_ID, "cold-freight");
   if (!SDL_Init(SDL_INIT_VIDEO) || !openFonts())
     return false;
   prefetch();
   const bool full = headless && getenv("FREIGHT_1080");
-  window = SDL_CreateWindow("Cold Freight", full ? 1920 : 1440, full ? 1080 : 810,
+  int w = full ? 1920 : 1440, h = full ? 1080 : 810;
+  SDL_Rect desktop;
+  if (!headless && SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &desktop)) {
+    // Leave room for the taskbar and window frame on smaller laptop screens.
+    int units = min({90, (desktop.w - 32) / 16, (desktop.h - 64) / 9});
+    if (units > 0) {
+      w = units * 16;
+      h = units * 9;
+    }
+  }
+  window = SDL_CreateWindow("Cold Freight", w, h,
                             SDL_WINDOW_RESIZABLE | (headless ? SDL_WINDOW_HIDDEN : 0));
   if (!window)
     return false;
@@ -254,7 +273,7 @@ void seg(float x, float y, float u, float v, unsigned col, int a) {
   SDL_SetRenderDrawColor(renderer, col >> 16, col >> 8, col, a);
   SDL_RenderLine(renderer, x, y, u, v);
 }
-void txt(const char *msg, float x, float y, int size, unsigned col, int align, int font) {
+void txt(const char *msg, float x, float y, int size, unsigned col, int align, int font, float max_width) {
   const int px = round(size * textScale);
   string key = to_string(px * 4 + font) + "/" + msg;
   auto it = labels.find(key);
@@ -266,14 +285,25 @@ void txt(const char *msg, float x, float y, int size, unsigned col, int align, i
     cairo_destroy(ctx);
     cairo_surface_destroy(surface);
     int w = ceil(max(ext.x_advance, ext.width + ext.x_bearing));
-    begin(w + 8, px * 2 + 4);
-    fontface(px, font);
-    color(0xffffff);
-    cairo_move_to(ctx, 4, round(px * 1.28));
-    cairo_show_text(ctx, msg);
+    int units = font == 1 && px >= 16 ? stencil::measure(msg) : 0;
+    if (units) {
+      // Preserve layout constraints for long headings and narrow controls.
+      int height = round(px * .72);
+      w = min(int(round(units * height / 20.)), int(ceil(w * 1.08)));
+      begin(w + 8, px * 2 + 4);
+      stencil::draw(msg, 4, round(px * .92) - height / 2, w, height, 0xffffff);
+    } else {
+      begin(w + 8, px * 2 + 4);
+      fontface(px, font);
+      color(0xffffff);
+      cairo_move_to(ctx, 4, round(px * 1.28));
+      cairo_show_text(ctx, msg);
+    }
     it = labels.emplace(key, finish(4, round(px * .92))).first;
   }
   auto t = it->second;
+  if (max_width > 0)
+    t.w = min(t.w, max_width * textScale + 8);
   SDL_SetTextureColorMod(t.t, col >> 16, col >> 8, col);
   SDL_FRect r{round(x * textScale - 4 - align * (t.w - 8) * .5f) / textScale,
               round(y * textScale - t.oy) / textScale, t.w / textScale, t.h / textScale};

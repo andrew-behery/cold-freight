@@ -19,7 +19,7 @@ refresh_menu() {
   fi
 }
 if [[ ${1:-} == --uninstall ]]; then
-  rm -f -- "$bin" "$icon" "$desktop" "$licenses"/{OpenSans-OFL.txt,LiberationMono-LICENSE.txt,THIRD-PARTY.txt,COPYRIGHT-library.html}
+  rm -f -- "$bin" "$icon" "$desktop" "$licenses"/{OpenSans-OFL.txt,LiberationMono-LICENSE.txt,THIRD-PARTY.txt,COPYRIGHT-library.html,Native-libraries.txt}
   rmdir -- "$licenses" 2>/dev/null || :
   refresh_menu
   echo "Cold Freight removed. Your profiles are still in $share/cold-freight."
@@ -34,33 +34,13 @@ if [[ ! -f $binary ]]; then
   echo "The game executable is missing. Download Cold-Freight.run again." >&2
   exit 1
 fi
-# Only offer the distro packages if a runtime dependency is missing.
-if command -v pacman >/dev/null; then
-  missing=()
-  for package in sdl3 cairo freetype2 libwebp gcc-libs; do
-    if ! pacman -T "$package" >/dev/null 2>&1; then missing+=("$package"); fi
-  done
-  if (( ${#missing[@]} )); then
-    if command -v omarchy >/dev/null; then
-      add=(omarchy pkg add)
-    else
-      add=(sudo pacman -S --needed)
-    fi
-    echo "Missing runtime packages: ${missing[*]}"
-    if [[ -t 0 ]] && read -r -p "Install them with ${add[*]}? [y/N] " answer && [[ $answer == [Yy]* ]]; then
-      "${add[@]}" "${missing[@]}"
-    else
-      echo "Run '${add[*]} ${missing[*]}' and repeat the installation." >&2
-      exit 1
-    fi
-  fi
-fi
 install -d "$HOME/.local/bin" "$(dirname "$icon")" "$(dirname "$desktop")" "$licenses"
 stage=$(mktemp -d "$HOME/.local/bin/.cold-freight.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 install -m755 "$binary" "$stage/cold-freight"
 if ! version=$("$stage/cold-freight" --version); then
-  echo "This machine cannot run the build. Update Omarchy and retry. Your existing game was left in place." >&2
+  echo "Cannot launch this build. The Linux release requires x86_64, glibc 2.35+ and libgcc_s." >&2
+  echo "Your existing game was left in place." >&2
   exit 1
 fi
 # Quote the absolute executable name so launchers also work with spaces in HOME.
@@ -81,8 +61,8 @@ if command -v desktop-file-validate >/dev/null; then
 fi
 install -m644 art/cold-freight.svg "$icon"
 install -m644 art/fonts/*.txt THIRD-PARTY.txt "$licenses/"
-if [[ -f COPYRIGHT-library.html ]]; then
-  install -m644 COPYRIGHT-library.html "$licenses/"
+if [[ -f Native-libraries.txt ]]; then
+  install -m644 COPYRIGHT-library.html Native-libraries.txt "$licenses/"
 fi
 mv -fT -- "$stage/cold-freight" "$bin"
 install -m644 "$stage/cold-freight.desktop" "$desktop"

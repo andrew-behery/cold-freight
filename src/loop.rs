@@ -490,18 +490,30 @@ impl Game {
         }
     }
 }
+fn startup_error(message: &str, interactive: bool) -> ! {
+    eprintln!("{message}");
+    #[cfg(windows)]
+    if interactive {
+        unsafe extern "C" {
+            fn show_startup_error(message: *const c_char);
+        }
+        if let Ok(message) = CString::new(message) {
+            unsafe { show_startup_error(message.as_ptr()) }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = interactive;
+    std::process::exit(1);
+}
 fn main() {
     if std::env::args_os().any(|arg| arg == "--version") {
         println!("Cold Freight {}", env!("CARGO_PKG_VERSION"));
         return;
     }
-    let testing = std::env::args().any(|a| a == "--verify");
+    let testing = std::env::args_os().any(|a| a == "--verify");
     if !unsafe { boot(testing) } {
-        eprintln!(
-            "Cannot start SDL3: {}",
-            unsafe { CStr::from_ptr(error_msg()) }.to_string_lossy()
-        );
-        std::process::exit(1)
+        let error = unsafe { CStr::from_ptr(error_msg()) }.to_string_lossy();
+        startup_error(&format!("Cannot start Cold Freight: {error}"), !testing);
     }
     if testing {
         sound::init(starting_volume(), false, true);
@@ -511,24 +523,11 @@ fn main() {
         unsafe { shutdown_game() };
         return;
     }
-    let mut root = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap()).join(".local/share"));
-    root.push("cold-freight");
-    fs::create_dir_all(&root).expect("Cannot create save directory");
-    let lock = fs::File::create(root.join("profile.lock")).unwrap();
-    if lock.try_lock().is_err() {
-        eprintln!("Cold Freight is already running");
-        return;
-    }
-    let mut game = match Game::open(root) {
-        Ok(game) => game,
-        Err(e) => {
-            eprintln!("Cannot open Cold Freight profiles: {e}");
-            std::process::exit(1);
-        }
-    };
+    let root = profile_root().unwrap_or_else(|e| startup_error(&e.to_string(), true));
+    let _lock = lock_profiles(&root)
+        .unwrap_or_else(|e| startup_error(&format!("Cannot lock {}.\n{e}", root.display()), true));
+    let mut game = Game::open(root)
+        .unwrap_or_else(|e| startup_error(&format!("Cannot open Cold Freight profiles.\n{e}"), true));
     let mut editing = false;
     sound::init(game.b.volume, game.b.muted, false);
     sound::play(Cue::Latch, 0.45, 0.9);

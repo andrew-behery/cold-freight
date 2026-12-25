@@ -4,12 +4,24 @@ Bundled fonts
   Open Sans SemiBold and Condensed ExtraBold • SIL OFL 1.1 (OpenSans-OFL.txt)
   Liberation Mono Regular • SIL OFL 1.1 (LiberationMono-LICENSE.txt)
 
-System libraries
-  The game dynamically links SDL3, Cairo, FreeType, libwebp and the system
-  C and C++ libraries, supplied by the Linux installation.
+Windows and Linux release libraries
+  The portable builds include SDL3, Cairo, FreeType, pixman, zlib, libpng,
+  libwebp and compiler runtime components. See Native-libraries.txt in the
+  release for their license texts and build details. Local Linux source
+  builds made with ./install use the distribution's shared libraries.
+
+  Portions of this software are copyright © 2026 The FreeType Project
+  (https://freetype.org). All rights reserved.
+
+  Cairo 1.18.6 source is available under the Mozilla Public License 1.1
+  at https://cairographics.org/releases/cairo-1.18.6.tar.xz
+  No Cairo source files were edited. Our build settings and the Windows
+  compatibility header are included in Native-libraries.txt and in the
+  corresponding release tag under tools/portable at
+  https://github.com/andrew-behery/cold-freight.
 
 Rust
-  The release installer includes the Rust toolchain's notices for its
+  Both downloads include the Rust toolchain's notices for its
   standard library in COPYRIGHT-library.html.
 
 Rust dependencies

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+manifest=$(realpath "$(dirname "$0")/sources")
+mkdir -p "${1:?Pass a download directory}"
+cd "$1"
+while read -r hash file url; do
+  if ! echo "$hash  $file" | sha256sum --check --status 2>/dev/null; then
+    curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$file.part" "$url"
+    echo "$hash  $file.part" | sha256sum --check
+    mv -- "$file.part" "$file"
+  fi
+done < "$manifest"

@@ -1,5 +1,5 @@
 // Keep fonts and compressed artwork in the native executable.
-static FILES: [&[u8]; 8] = [
+static FILES: [&[u8]; 10] = [
     include_bytes!("../art/fonts/OpenSans-SemiBold.ttf"),
     include_bytes!("../art/fonts/OpenSans-CondensedExtraBold.ttf"),
     include_bytes!("../art/fonts/LiberationMono-Regular.ttf"),
@@ -8,6 +8,8 @@ static FILES: [&[u8]; 8] = [
     include_bytes!(concat!(env!("OUT_DIR"), "/surfaces.webp")),
     include_bytes!(concat!(env!("OUT_DIR"), "/districts.webp")),
     include_bytes!(concat!(env!("OUT_DIR"), "/wild.webp")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/ironworks.webp")),
+    include_bytes!(concat!(env!("OUT_DIR"), "/masonry.webp")),
 ];
 #[unsafe(no_mangle)]
 unsafe extern "C" fn bundle(index: usize, size: *mut usize) -> *const u8 {

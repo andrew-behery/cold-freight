@@ -77,7 +77,10 @@ static void gradient(double x, double y, double u, double v, U a, U b, double aa
   cairo_paint(ctx);
   cairo_pattern_destroy(g);
 }
+#include "stencil.hpp"
 #include "assets.hpp"
+#include "controls.hpp"
+#include "ironworks.hpp"
 #include "armory.hpp"
 #include "district.hpp"
 #include "actor.hpp"
@@ -102,6 +105,12 @@ static Texture make_art(int k, int v, int n, int skin) {
     return v >= 32 ? gearIcon(v) : partIcon(v);
   if (k == 33)
     return lettering();
+  if (k == 36)
+    return ironLamp(v);
+  if (k == 37)
+    return nightEdges();
+  if (k == 35)
+    return faceplate(v, n, skin);
   if (k == 34)
     return symbol(v);
   if (k == 24) {
@@ -145,6 +154,7 @@ static Texture make_art(int k, int v, int n, int skin) {
     }
     if (skin == 0 || skin == 12 || skin == 6)
       patch(0, 0, 0, w, h, .39);
+    patina(wild ? 2 : indoor ? 1 : 0, w, h, .44);
     if (!wild && !quayEdge)
       for (int j = 0; j < 3; j++) {
         if (v)
@@ -223,27 +233,49 @@ static Texture make_art(int k, int v, int n, int skin) {
     double x = dx * (1. - j * .23), y = dy * (1. - j * .23);
     path({-h * 32, h * 19, 0, 0, w * 32, w * 19, w * 32 + x, w * 19 + y, (w - h) * 32 + x, (w + h) * 19 + y,
           -h * 32 + x, h * 19 + y},
-         0x08101c, 0, .124);
+         0x080809, 0, .15);
   }
+  double cx = (w - h) * 16, cy = (w + h) * 9.5;
   if (k == 15 || k == 17)
     landmark(w, h, skin, n, k);
+  else if (k == 13) {
+    // Same two-by-two footprint as the original drum stacks.
+    static constexpr int cargo[13][4] = {
+      {4,5,11,7}, {4,5,12,4}, {11,4,5,7}, {10,3,10,7}, {4,5,7,11},
+      {4,3,11,5}, {7,5,3,13}, {4,11,4,5}, {7,13,5,3}, {3,7,11,3},
+      {13,7,3,11}, {7,5,11,7}, {5,15,7,5}
+    };
+    int id = cargo[skin][n % 4];
+    if (id == 10 || id == 3)
+      glow(cx, cy, 92, 0xd3580b, .62);
+    foundry(id, cx, cy + 33, id == 15 ? 87 : 111, id == 10 || id == 15 ? 132 : id == 3 ? 111 : 87);
+  }
   else if (k == 5)
     railcar(n, skin, cols[n]);
   else if (k == 10) {
     ell(2, 19, 23, 9, ink, .41);
-    tree(0, 20, 105 + n * 9, skin == 5 ? 3 : n);
+    if (n == 2 || (skin == 5 && n % 2) || skin == 4)
+      foundry(9, 0, 30, 136, 142);
+    else
+      tree(0, 20, 105 + n * 9, skin == 5 ? 3 : n);
   } else if (k == 11) {
     int variant = skin == 8 ? 3 : skin == 1 ? (n % 3) : skin == 5 ? 1 : n % 2;
     ell(0, 41, 53, 26, ink, .54);
-    crop(sheet(4), variant * 443.5 + 5, 451, 435, 429, -58, -31, 116, 115);
-  } else if (k == 12)
-    vessel(0, 76, 82, 86, skin == 3 ? 0x85513a : skin == 9 ? 0xb4b7a9 : 0x74807a, skin, n, true);
-  else if (k == 13) {
-    if (n % 2 || skin == 2 || skin == 10) {
-      for (int j = 0; j < 3; j++)
-        vessel(j == 0 ? 0 : j == 1 ? -19 : 17, j == 0 ? 23 : 43, 16, 25, cols[(j + n) % 4], skin, n, false);
-    } else
-      vessel(0, 38, 37, 41, 0x717974, skin, n, false);
+    if (n == 0)
+      foundry(12, 0, 71, 121, 94);
+    else if (n == 2)
+      foundry(skin == 8 ? 13 : 8, 0, 71, 107, 116);
+    else
+      crop(sheet(4), variant * 443.5 + 5, 451, 435, 429, -58, -31, 116, 115);
+  } else if (k == 12) {
+    if (n % 2)
+      vessel(0, 76, 82, 86, skin == 3 ? 0x85513a : skin == 9 ? 0x998573 : 0x74807a, skin, n, true);
+    else {
+      foundry(skin == 3 ? 10 : 3, cx, cy + 65, 213, 206);
+      glow(cx - 32, cy - 7, 56, 0xfc6305, .21);
+    }
+  } else if (k == 7 && w == 2 && h == 2) {
+    foundry(n == 1 ? 4 : n == 2 ? 11 : 5, cx, cy + 30, 108, 87);
   } else if (k == 14)
     vehicle(skin, n, w, h);
   else if (k == 8 && skin == 11)
@@ -267,5 +299,18 @@ static Texture make_art(int k, int v, int n, int skin) {
     if (k == 7 || k == 8)
       overhead(skin, n, w, h);
   }
+  // Tie dressing to solid cover so it inherits the existing occlusion fade.
+  if (k == 3 && max(w,h) >= 4 && n == (skin % 4)) {
+    bool end = max(w,h) <= 5;
+    double x = end ? cx : (w > h ? cx + 48 : cx - 48);
+    double y = cy - 60 + (end ? 0 : 29);
+    foundry(end ? 14 : 8, x, y + 7, end ? 37 : 53, end ? 32 : 68);
+  }
+  if ((k == 4 || k == 5) && n != 2 && n != 3) {
+    double top = cy - (k == 5 ? 73 : 54);
+    foundry(n == 0 ? 2 : 12, cx, top + 12, n == 0 ? 55 : 78, n == 0 ? 94 : 49);
+  }
+  if (k == 9 && max(w,h) >= 4 && n == 1)
+    foundry(skin == 12 ? 2 : 14, cx, cy - 17, 47, skin == 12 ? 81 : 36);
   return finish(ox, oy);
 }
