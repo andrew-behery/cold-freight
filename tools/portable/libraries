@@ -3,7 +3,7 @@
 # in the game. Link the rendering libraries here so players need no SDK or DLLs.
 set -euo pipefail
 cd /work
-platform=${1:?Specify windows or linux}
+platform=${1:?Specify windows, linux or browser}
 prefix=/work/sdk/$platform
 out=/work/build/$platform
 mkdir -p "$prefix" "$out"
@@ -22,6 +22,13 @@ if [[ $platform == windows ]]; then
     -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY
     -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY)
   meson_args+=(--cross-file=/game/tools/portable/mingw.ini)
+elif [[ $platform == browser ]]; then
+  export PKG_CONFIG_LIBDIR="$PKG_CONFIG_PATH"
+  # Match rustc's native Wasm exceptions, including C libraries using setjmp.
+  cmake_args+=("-DCMAKE_TOOLCHAIN_FILE=$(em-config EMSCRIPTEN_ROOT)/cmake/Modules/Platform/Emscripten.cmake"
+    "-DCMAKE_FIND_ROOT_PATH=$prefix" -DCMAKE_C_FLAGS=-fwasm-exceptions -DCMAKE_CXX_FLAGS=-fwasm-exceptions)
+  meson_args+=(--cross-file=/game/tools/browser/emscripten.ini
+    -Dc_args=-fwasm-exceptions -Dcpp_args=-fwasm-exceptions)
 elif [[ $platform != linux ]]; then
   exit 2
 fi
@@ -57,6 +64,8 @@ webp_flags=()
 if [[ $platform == windows ]]; then
   # Jammy's MinGW lacks _mm256_cvtsi256_si32. Leave SSE2 and SSE4.1 available.
   webp_flags+=(-DCMAKE_C_FLAGS=-U__AVX2__)
+elif [[ $platform == browser ]]; then
+  webp_flags+=(-DWEBP_USE_THREAD=OFF)
 fi
 build_cmake libwebp "${webp_flags[@]}" -DWEBP_BUILD_{CWEBP,DWEBP,GIF2WEBP,IMG2WEBP,VWEBP,WEBPINFO,WEBPMUX,LIBWEBPMUX,EXTRAS,ANIM_UTILS}=OFF
 build_cmake SDL3 -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF \

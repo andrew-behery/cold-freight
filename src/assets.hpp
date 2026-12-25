@@ -2,19 +2,31 @@
 #include <cairo-ft.h>
 #include <webp/decode.h>
 #include <array>
+#ifndef __EMSCRIPTEN__
 #include <future>
+#endif
 extern "C" const unsigned char *bundle(size_t, size_t *);
 static FT_Library ft;
 static FT_Face faces[3];
 static cairo_font_face_t *fonts[3];
 static cairo_surface_t *sheets[7];
 // Let the two largest material sheets decode while SDL opens the menu.
-static future<cairo_surface_t *> loading[7];
 static cairo_surface_t *decode(int);
+#ifndef __EMSCRIPTEN__
+static future<cairo_surface_t *> loading[7];
 static void prefetch() {
   for (int i : {2, 4})
     loading[i] = async(launch::async | launch::deferred, decode, i);
 }
+static void collect(int i) {
+  if (loading[i].valid())
+    sheets[i] = loading[i].get();
+}
+#else
+// The browser build is single-threaded and decodes each sheet on first use.
+static void prefetch() {}
+static void collect(int) {}
+#endif
 static float textScale = 1;
 static bool openFonts() {
   if (FT_Init_FreeType(&ft))
@@ -29,8 +41,7 @@ static bool openFonts() {
   return true;
 }
 static void releaseSheet(int i) {
-  if (loading[i].valid())
-    sheets[i] = loading[i].get();
+  collect(i);
   if (sheets[i]) {
     cairo_surface_destroy(sheets[i]);
     sheets[i] = nullptr;
@@ -55,8 +66,11 @@ static void fontface(double size, int font = 0) {
   cairo_font_options_destroy(opt);
 }
 static cairo_surface_t *sheet(int i) {
-  if (!sheets[i])
-    sheets[i] = loading[i].valid() ? loading[i].get() : decode(i);
+  if (!sheets[i]) {
+    collect(i);
+    if (!sheets[i])
+      sheets[i] = decode(i);
+  }
   return sheets[i];
 }
 static cairo_surface_t *decode(int i) {

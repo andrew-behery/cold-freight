@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /game
-while read -r hash file _; do
-  echo "$hash  /work/downloads/$file" | sha256sum --check
-  tar -xf "/work/downloads/$file" --no-same-owner -C /work/src
-done < tools/portable/sources
-for platform in windows linux; do
-  echo "Building $platform libraries"
-  if ! tools/portable/libraries "$platform" > "/work/$platform.log" 2>&1; then
-    tail -80 "/work/$platform.log" >&2
-    exit 1
-  fi
-  grep -E 'Video drivers:|Audio drivers:' "/work/$platform.log"
-  tools/portable/compile "$platform"
-done
-tools/portable/pack
-tools/test-installer /work/dist/Cold-Freight.run
+export PATH="/rust/bin:$PATH"
+platform=${1:?Specify windows or linux}
+if [[ $platform == windows ]]; then
+  while read -r hash file _; do
+    echo "$hash  /work/downloads/$file" | sha256sum --check
+    tar -xf "/work/downloads/$file" --no-same-owner -C /work/src
+  done < tools/portable/sources
+fi
+echo "Building $platform libraries"
+if ! tools/portable/libraries "$platform" > "/work/$platform.log" 2>&1; then
+  tail -80 "/work/$platform.log" >&2
+  exit 1
+fi
+grep -E 'Video drivers:|Audio drivers:' "/work/$platform.log"
+tools/portable/compile "$platform"
+if [[ $platform == linux ]]; then
+  tools/portable/pack
+  tools/test-installer /work/dist/Cold-Freight.run
+fi

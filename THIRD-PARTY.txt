@@ -4,7 +4,7 @@ Bundled fonts
   Open Sans SemiBold and Condensed ExtraBold • SIL OFL 1.1 (OpenSans-OFL.txt)
   Liberation Mono Regular • SIL OFL 1.1 (LiberationMono-LICENSE.txt)
 
-Windows and Linux release libraries
+Windows, Linux and browser release libraries
   The portable builds include SDL3, Cairo, FreeType, pixman, zlib, libpng,
   libwebp and compiler runtime components. See Native-libraries.txt in the
   release for their license texts and build details. Local Linux source
@@ -21,7 +21,7 @@ Windows and Linux release libraries
   https://github.com/andrew-behery/cold-freight.
 
 Rust
-  Both downloads include the Rust toolchain's notices for its
+  All downloads include the Rust toolchain's notices for its
   standard library in COPYRIGHT-library.html.
 
 Rust dependencies

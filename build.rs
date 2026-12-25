@@ -21,6 +21,7 @@ fn main() {
     let out = env::var("OUT_DIR").unwrap();
     let sdk = env::var("FREIGHT_SDK").ok();
     let windows = env::var("TARGET").unwrap() == "x86_64-pc-windows-gnu";
+    let browser = env::var("CARGO_CFG_TARGET_OS").unwrap() == "emscripten";
     println!("cargo:rerun-if-env-changed=FREIGHT_SDK");
     if windows {
         assert!(
@@ -63,13 +64,18 @@ fn main() {
         }
     }
     let flags = pkg_config(sdk.as_deref(), &["--cflags", "sdl3", "cairo-ft", "libwebp"]);
-    let mut cpp = Command::new(if windows {
+    let mut cpp = Command::new(if browser {
+        "em++"
+    } else if windows {
         "x86_64-w64-mingw32-g++"
     } else {
         "g++"
     });
     if windows {
         cpp.args(["-DCAIRO_WIN32_STATIC_BUILD", "-DNOMINMAX"]);
+    }
+    if browser {
+        cpp.args(["-fno-exceptions", "-fno-rtti"]);
     }
     let status = cpp
         .args(flags.split_whitespace())
@@ -111,11 +117,37 @@ fn main() {
     if let Some(root) = sdk.as_deref() {
         println!("cargo:rerun-if-changed={root}/lib");
         println!("cargo:rerun-if-changed={root}/include");
-        println!("cargo:rustc-link-arg=-Wl,--start-group");
         let libs = pkg_config(
             Some(root),
             &["--static", "--libs", "sdl3", "cairo-ft", "libwebpdecoder"],
         );
+        if browser {
+            // Emscripten resolves archives lazily. Single-threaded builds work
+            // on file:// and don't need a server with cross-origin isolation.
+            for arg in libs.split_whitespace().filter(|s| {
+                (s.starts_with("-L") || s.starts_with("-l")) && !matches!(*s, "-ldl" | "-lpthread")
+            }) {
+                println!("cargo:rustc-link-arg={arg}");
+            }
+            for arg in [
+                "-O3",
+                "-sALLOW_MEMORY_GROWTH=1",
+                "-sINITIAL_MEMORY=134217728",
+                "-sSTACK_SIZE=4194304",
+                "-sENVIRONMENT=web",
+                // SDL's software framebuffer calls Browser.createContext from
+                // inline JavaScript, invisible to the linker's dependency scan.
+                "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=$Browser",
+                "-sEXPORTED_RUNTIME_METHODS=FS",
+                "-sEXIT_RUNTIME=0",
+                "-sSINGLE_FILE=1",
+                "-sSINGLE_FILE_BINARY_ENCODE=0",
+            ] {
+                println!("cargo:rustc-link-arg={arg}");
+            }
+            return;
+        }
+        println!("cargo:rustc-link-arg=-Wl,--start-group");
         // Rust selects the GUI subsystem for the game and console for tests.
         for flag in libs.split_whitespace().filter(|flag| *flag != "-mwindows") {
             println!("cargo:rustc-link-arg={flag}");

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Cold Freight</title>
+<style>
+  * { box-sizing: border-box }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1014; color: #e9e7da }
+  body { display: grid; place-items: center; font: 16px/1.5 system-ui,sans-serif }
+  canvas { display: block; outline: 0; user-select: none }
+  section { position: fixed; inset: 0; display: grid; place-content: center; padding: 32px; z-index: 2;
+            background: radial-gradient(ellipse at 25% 120%, #342a20 0%, transparent 47%),
+                        linear-gradient(114deg, #111e22, #0b1014 80%) }
+  section[hidden], [hidden] { display: none }
+  h1 { font: 900 clamp(2rem,8vw,6rem)/1 Impact, 'Arial Narrow',sans-serif; margin: .16em 0 }
+  strong { color: #edb259 }
+  small, button { font: bold 15px/1.45 Consolas,monospace; letter-spacing: .1em }
+  p { max-width: 42em; margin: 0 0 20px; color: #cccdbf }
+  button { cursor: pointer; color: #111418; background: #efb55b; border: 0; padding: 10px 24px }
+  button:focus-visible, button:hover { background: #ffcf8b }
+  a { margin-left: 16px; color: #c0c9c7; font-size: 13px }
+  aside { position: fixed; inset: auto 0 0; z-index: 3; text-align: center; color: #fff4d7;
+          background: #762d18; padding: 4px 10px; font: 14px/1.3 system-ui,sans-serif }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Cold Freight game"></canvas>
+<section id="screen">
+  <small>OFFLINE &nbsp; /// &nbsp; @VERSION@</small>
+  <h1>COLD <strong>FREIGHT</strong></h1>
+  <p id="status" role="status">Loading districts…</p>
+  <div id="actions" hidden>
+    <button onclick="location.reload()">REOPEN GAME</button>
+    <a id="credits" download="Cold-Freight-Licenses.zip">Software licenses</a>
+  </div>
+  <noscript>Open this file in a desktop browser with JavaScript and WebAssembly enabled.</noscript>
+</section>
+<aside id="notice" role="alert" hidden></aside>
+<script id="notices" type="application/octet-stream">
+@LICENSES@
+</script>
+<script>
+const display = document.getElementById("canvas");
+const cover = document.getElementById("screen");
+const notice = document.getElementById("notice");
+const saveKey = "cold-freight.browser.v1";
+let previous = null, writable = true;
+display.addEventListener("contextmenu", event => event.preventDefault());
+function showNotice(text) {
+  document.body.appendChild(notice);
+  notice.textContent = text;
+  notice.hidden = false;
+}
+function finishGame(message) {
+  document.body.appendChild(cover);
+  cover.hidden = false;
+  document.getElementById("actions").hidden = false;
+  document.getElementById("status").textContent = message;
+  document.getElementById("credits").href = "data:application/zip;base64," +
+    document.getElementById("notices").textContent.trim();
+}
+function failed() {
+  finishGame("The game stopped unexpectedly. Open the full download in an up-to-date desktop browser.");
+}
+window.addEventListener("error", failed);
+window.addEventListener("unhandledrejection", failed);
+// The only persistent values are Cold Freight's own operator files. One
+// setItem publishes a snapshot. Never overwrite a different tab's progress.
+var Module = {
+  canvas: display,
+  onAbort: failed,
+  onRuntimeInitialized() {
+    const files = Module.FS;
+    files.mkdirTree("/freight/profiles");
+    try {
+      previous = localStorage.getItem(saveKey);
+      if (previous !== null) {
+        const entries = JSON.parse(previous);
+        for (const [name, data] of Object.entries(entries)) {
+          if (/^(active|profiles\/[1-9][0-9]*\.json)$/.test(name) && typeof data === "string") {
+            files.writeFile("/freight/" + name, data);
+          }
+        }
+      }
+    } catch {
+      writable = false;
+      showNotice("Browser storage unavailable. Progress will only last until this tab closes.");
+    }
+    cover.hidden = true;
+    requestAnimationFrame(() => {
+      display.focus();
+      if (!notice.hidden) document.body.appendChild(notice);
+    });
+  },
+  saveProfiles() {
+    if (!writable) return;
+    try {
+      if (localStorage.getItem(saveKey) !== previous) {
+        writable = false;
+        showNotice("Another tab changed your save. This tab will not overwrite it. Reopen the game to continue.");
+        return;
+      }
+      const files = Module.FS, data = {};
+      const read = path => files.readFile("/freight/" + path, {encoding:"utf8"});
+      if (files.analyzePath("/freight/active").exists) data.active = read("active");
+      for (const name of files.readdir("/freight/profiles")) {
+        if (/^[1-9][0-9]*\.json$/.test(name)) data["profiles/" + name] = read("profiles/" + name);
+      }
+      const snapshot = JSON.stringify(data);
+      localStorage.setItem(saveKey, snapshot);
+      previous = snapshot;
+      notice.hidden = true;
+    } catch {
+      showNotice("Could not save. Check your browser's storage settings before closing this tab.");
+    }
+  },
+  stopped() {
+    finishGame(notice.hidden ? "You can close this tab. Open the same file in this browser to play again."
+                             : "The game is closed. Check the storage warning below.");
+  }
+};
+</script>
+<script>
+@GAME@
+</script>
+</body>
+</html>

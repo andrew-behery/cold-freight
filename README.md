@@ -5,11 +5,12 @@
 | Download | Runs on | Start playing |
 | --- | --- | --- |
 | **[Windows ZIP](https://github.com/andrew-behery/cold-freight/releases/latest/download/Cold-Freight-Windows-x64.zip)** | Windows 10 or 11, Intel or AMD x64 | Choose **Extract All**, then double-click **Cold Freight.exe**. |
+| **[Offline browser game](https://github.com/andrew-behery/cold-freight/releases/latest/download/Cold-Freight.html)** | Desktop Edge or Chrome | Save **Cold-Freight.html**, then open the downloaded file in your browser. |
 | **[Linux installer](https://github.com/andrew-behery/cold-freight/releases/latest/download/Cold-Freight.run)** | Linux x86_64, glibc 2.35+, Wayland or X11 | Run `bash ~/Downloads/Cold-Freight.run`, then open **Cold Freight** from the app launcher. |
 
 [Release notes](https://github.com/andrew-behery/cold-freight/releases/latest) · [SHA-256 checksums](https://github.com/andrew-behery/cold-freight/releases/latest/download/SHA256SUMS) · [First raid](#first-raid) · [Controls](#controls)
 
-Both downloads include the game's art, sound, fonts and rendering libraries. You can play with a mouse and keyboard without a GitHub account, a compiler or an internet connection.
+All three downloads include the game's art, sound, fonts and rendering libraries. Once downloaded, you can play offline with a mouse and keyboard. No GitHub account is needed.
 
 ![Cold Freight title screen with a winter operator overlooking the Switchyard](docs/images/menu.webp)
 
@@ -17,7 +18,17 @@ Both downloads include the game's art, sound, fonts and rendering libraries. You
 
 **Windows** — Save the ZIP, right-click it and select **Extract All**. Launch **Cold Freight.exe** from the extracted folder. The ZIP also includes `Play.txt` with the controls. To update, close the game and extract the new ZIP to a fresh folder. To uninstall, delete the extracted folder. Your saves live outside it.
 
-The Windows game is unsigned. Download from this repository's Releases page. To check your copy, open PowerShell in the download folder and compare the result of `Get-FileHash .\Cold-Freight-Windows-x64.zip -Algorithm SHA256` with the Windows line in `SHA256SUMS`.
+The Windows game is unsigned. Keep Windows Security enabled. If it blocks the EXE, use the browser edition. Download from this repository's Releases page. To check your copy, open PowerShell in the download folder and compare the result of `Get-FileHash .\Cold-Freight-Windows-x64.zip -Algorithm SHA256` with the Windows line in `SHA256SUMS`.
+
+**If the window never opens** — If you have 1.2.0, download the current version and extract it into a new folder. Version 1.2.0 could close before showing a window. You can keep your saved profiles.
+
+If a new launch stops during startup, open the game again. It tries software graphics with audio off after an interrupted startup. You can also hold **Shift** while opening the game or launch it with `--safe`. Press **M** on the main menu to retry sound. A complete launch returns the next start to normal.
+
+For a problem report, paste `%LOCALAPPDATA%\Cold Freight` into File Explorer. Check the dates on `startup.log` and `startup-previous.log`. These local files record which steps ran, including the first displayed frame. A failure before the game starts can leave no new log. In that case, check Event Viewer for the exception code and fault offset under **Windows Logs → Application**. Leave out personal paths and any save data.
+
+**Browser** — This is the same single-player game in one HTML file. Open the saved file in a regular desktop browser window. If asked which app to use, choose Edge or Chrome. Click the game to focus it. Pick a callsign, press **Enter**, then press **Space** to deploy. Use **Esc → Save and quit** before you close the tab.
+
+Browser profiles are separate from the desktop saves. Keep the same browser, browser profile and file location to resume. Private browsing, clearing browser data, moving the file or opening another copy can make earlier saves unavailable. To update, close the game and replace the HTML file at the same path. Play in one tab at a time.
 
 **Linux** — Download `Cold-Freight.run` and run the following command as your normal desktop user. Adjust the path if you saved it elsewhere.
 
@@ -46,7 +57,7 @@ Each operator has a separate locker, loadout, credits, trader standing, audio se
 | Delete | Open the confirmation screen. Only clicking **Delete permanently** erases the selected save |
 | Esc | Cancel or go back |
 
-To back up your operators, close the game and copy the entire save folder for your account.
+To back up your desktop operators, close the game and copy the entire save folder for your account. The browser edition stores its operators in the browser's local storage for the downloaded file.
 
 | System | Save folder |
 | --- | --- |
@@ -135,19 +146,26 @@ cargo clippy --locked --offline --all-targets -- -D warnings
 ~/.local/bin/cold-freight --verify
 ```
 
-### Build both release downloads
+### Build the release downloads
 
 Use an x86_64 Linux host with rootless Podman, Rust via rustup, Cargo, curl, Bash and standard GNU utilities. Run these commands from the checkout.
 
 ```sh
-rustup target add x86_64-pc-windows-gnu
-rustup component add rust-docs
+rustup toolchain install 1.100.1 --profile minimal --component rust-docs --target x86_64-pc-windows-gnu
 tools/package
 ```
 
-The builder checks the [source archive hashes](tools/portable/sources), vendors the locked Rust dependencies and builds the [Ubuntu 22.04 container](tools/portable/Containerfile). It compiles both games with networking disabled. The Linux build loads the desktop's Wayland, X11 and audio drivers at runtime. The Windows build uses MinGW and embeds the icon, manifest and version information. Packaging checks the imported libraries and exercises the Linux installer in an isolated home.
+The builder checks the [source archive hashes](tools/portable/sources) and vendors the locked Rust dependencies. It compiles offline in separate containers. [Ubuntu 22.04](tools/portable/Containerfile) supplies the Linux glibc baseline. [Debian 13](tools/portable/Windows.Containerfile) supplies MinGW-w64 12, GCC 14 and Binutils 2.44 for Windows. The desktop build pins Rust 1.100.1 to avoid the early thread-local access that crashed 1.2.0 on Windows. Packaging checks the shipped executable, verifies imported libraries and exercises the Linux installer in an isolated home.
 
-The files in `dist/` are `Cold-Freight-Windows-x64.zip`, `Cold-Freight.run` and `SHA256SUMS`. Test an existing download with `tools/test-installer path/to/Cold-Freight.run` on Linux with desktop-file-utils installed. On Windows, open PowerShell in the extracted game folder and run the following check. Exit code zero means success.
+The default build produces `dist/Cold-Freight-Windows-x64.zip`, `dist/Cold-Freight.run` and `dist/SHA256SUMS`. For a release that also includes `Cold-Freight.html`, use the following commands after installing the desktop toolchain above. The browser build uses the active Rust compiler (tested with 1.101.0) and a [pinned Emscripten container](tools/browser/Containerfile).
+
+```sh
+rustup target add wasm32-unknown-emscripten
+rustup component add rust-docs
+tools/package --with-browser
+```
+
+Test an existing download with `tools/test-installer path/to/Cold-Freight.run` on Linux with desktop-file-utils installed. On Windows, open PowerShell in the extracted game folder and run the following check. Exit code zero means success.
 
 ```powershell
 $test = Start-Process -FilePath '.\Cold Freight.exe' -ArgumentList '--verify' -Wait -PassThru -RedirectStandardOutput 'verification.txt' -RedirectStandardError 'renderer.txt'
@@ -180,4 +198,4 @@ The original PNG masters live in `art/source`. The built-in ImageGen prompts are
 
 Open Sans SemiBold and Open Sans Condensed ExtraBold are distributed unmodified under the [SIL Open Font License 1.1](art/fonts/OpenSans-OFL.txt), copyright 2020 The Open Sans Project Authors. Liberation Mono Regular is distributed unmodified under the [SIL Open Font License 1.1](art/fonts/LiberationMono-LICENSE.txt), copyright 2010 Google Corporation and 2012 Red Hat, Inc.
 
-See the [third-party notices](THIRD-PARTY.txt) for rendering libraries and source availability. Both downloads include license texts. Windows keeps them in the extracted `licenses` folder. Linux installs them under `$XDG_DATA_HOME/licenses/cold-freight`, defaulting to `~/.local/share/licenses/cold-freight`. Artwork and audio were created for Cold Freight.
+See the [third-party notices](THIRD-PARTY.txt) for rendering libraries and source availability. Windows keeps license texts in the extracted `licenses` folder. Linux installs them under `$XDG_DATA_HOME/licenses/cold-freight`, defaulting to `~/.local/share/licenses/cold-freight`. In the browser edition, choose **Software licenses** after quitting the game. Artwork and audio were created for Cold Freight.

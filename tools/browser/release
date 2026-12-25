@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /game
+export PATH="/rust/bin:$PATH"
+export FREIGHT_SDK=/work/sdk/browser
+export EM_CACHE=/work/webcache
+export EMCC_CORES="${JOBS:-4}"
+export CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_LINKER=em++
+export RUSTFLAGS="--remap-path-prefix=/work=/builder --remap-path-prefix=/game=/cold-freight"
+if ! tools/portable/libraries browser >/work/browser.log 2>&1; then
+  tail -60 /work/browser.log >&2
+  exit 1
+fi
+cargo build --target wasm32-unknown-emscripten --locked --offline --release
+tools/browser/pack

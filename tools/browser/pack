@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# One offline HTML download. All game data and notices travel inside it.
+set -euo pipefail
+cd /game
+stage=$(mktemp -d "$TMPDIR/browser.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+version=$(sed -n 's/^version = "\([0-9.]*\)"/\1/p' Cargo.toml)
+js=/work/target/wasm32-unknown-emscripten/release/cold-freight.js
+test -s "$js"
+# Emscripten's virtual filesystem always contains /home/web_user.
+if LC_ALL=C grep -aiEq '</script|<!--|/home/[^/"]+/' "$js"; then
+  echo "Unexpected script markup or build paths in the WebAssembly bundle" >&2
+  exit 1
+fi
+install -m644 THIRD-PARTY.txt art/fonts/*.txt /rust/share/doc/rust/COPYRIGHT-library.html "$stage/"
+sdk=$(em-config EMSCRIPTEN_ROOT)
+{
+  for file in /work/src/{SDL3-*/LICENSE.txt,cairo-*/COPYING-MPL-1.1,freetype-*/docs/FTL.TXT,pixman-*/COPYING,zlib-*/LICENSE,libpng-*/LICENSE,libwebp-*/COPYING,libwebp-*/PATENTS} \
+      "$sdk"/{LICENSE,system/lib/libc/musl/COPYRIGHT,system/lib/libcxx/LICENSE.TXT,system/lib/libcxxabi/LICENSE.TXT} \
+      tools/portable/{sources,libraries} tools/browser/emscripten.ini; do
+    printf '\n\n--- %s ---\n\n' "${file#/work/src/}"
+    cat "$file"
+  done
+} > "$stage/Native-libraries.txt"
+(
+  cd "$stage"
+  touch -r /game/Cargo.toml ./*.txt ./*.html
+  zip -q -X -9 notices.zip ./*.txt ./*.html
+  unzip -tq notices.zip
+)
+mkdir -p /work/dist
+while IFS= read -r line || [[ -n $line ]]; do
+  case "$line" in
+    '@LICENSES@') base64 -w0 "$stage/notices.zip"; echo ;;
+    '@GAME@') cat "$js"; echo ;;
+    *) printf '%s\n' "${line//@VERSION@/$version}" ;;
+  esac
+done < tools/browser/shell.html > /work/dist/Cold-Freight.html

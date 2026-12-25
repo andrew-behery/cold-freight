@@ -492,14 +492,10 @@ impl Game {
 }
 fn startup_error(message: &str, interactive: bool) -> ! {
     eprintln!("{message}");
+    startup::stage(message);
     #[cfg(windows)]
     if interactive {
-        unsafe extern "C" {
-            fn show_startup_error(message: *const c_char);
-        }
-        if let Ok(message) = CString::new(message) {
-            unsafe { show_startup_error(message.as_ptr()) }
-        }
+        startup::dialog(message);
     }
     #[cfg(not(windows))]
     let _ = interactive;
@@ -510,12 +506,8 @@ fn main() {
         println!("Cold Freight {}", env!("CARGO_PKG_VERSION"));
         return;
     }
-    let testing = std::env::args_os().any(|a| a == "--verify");
-    if !unsafe { boot(testing) } {
-        let error = unsafe { CStr::from_ptr(error_msg()) }.to_string_lossy();
-        startup_error(&format!("Cannot start Cold Freight: {error}"), !testing);
-    }
-    if testing {
+    if std::env::args_os().any(|a| a == "--verify") {
+        start_video(true, false);
         sound::init(starting_volume(), false, true);
         verify();
         sound::check();
@@ -524,18 +516,34 @@ fn main() {
         return;
     }
     let root = profile_root().unwrap_or_else(|e| startup_error(&e.to_string(), true));
+    #[cfg(not(target_os = "emscripten"))]
     let _lock = lock_profiles(&root)
         .unwrap_or_else(|e| startup_error(&format!("Cannot lock {}.\n{e}", root.display()), true));
-    let mut game = Game::open(root)
-        .unwrap_or_else(|e| startup_error(&format!("Cannot open Cold Freight profiles.\n{e}"), true));
+    #[cfg(windows)]
+    let compatibility = startup::begin(&root);
+    #[cfg(not(windows))]
+    let compatibility = false;
+    start_video(false, compatibility);
+    startup::stage("Opening profiles");
+    let mut game = Game::open(root).unwrap_or_else(|e| {
+        startup_error(&format!("Cannot open Cold Freight profiles.\n{e}"), true)
+    });
     let mut editing = false;
-    sound::init(game.b.volume, game.b.muted, false);
-    sound::play(Cue::Latch, 0.45, 0.9);
+    if compatibility {
+        startup::stage("Audio off for this launch. Press M in the menu to retry.");
+    } else {
+        startup::stage("Opening audio");
+        sound::init(game.b.volume, game.b.muted, false);
+        sound::play(Cue::Latch, 0.45, 0.9);
+    }
+    startup::stage("Drawing first frame");
+    #[cfg(windows)]
+    let mut first = true;
     let mut last = Instant::now();
     let mut since_save = last;
     let mut acc = 0.;
     let mut input = Input::default();
-    while !game.quit {
+    drive(move || {
         let start = Instant::now();
         let dt = start.duration_since(last).as_secs_f32().min(0.1);
         last = start;
@@ -566,20 +574,44 @@ fn main() {
         }
         game.draw();
         unsafe { frame_end() }
+        #[cfg(windows)]
+        if first {
+            first = false;
+            startup::ready();
+        }
         if game.ui.page == LIVE && since_save.elapsed().as_secs_f32() > 1.5 {
             game.save();
             since_save = Instant::now()
         }
-        let cap = if game.ui.page == LIVE { 186. } else { 60. };
-        let wait = Duration::from_secs_f32(1. / cap).saturating_sub(start.elapsed());
-        if !wait.is_zero() {
-            std::thread::sleep(wait)
+        if game.quit {
+            if game.dirty || game.save_error || game.ui.page == LIVE {
+                game.save();
+            }
+            sound::shutdown();
+            unsafe { shutdown_game() }
+            return false;
         }
+        #[cfg(not(target_os = "emscripten"))]
+        {
+            let cap = if game.ui.page == LIVE { 186. } else { 60. };
+            let wait = std::time::Duration::from_secs_f32(1. / cap).saturating_sub(start.elapsed());
+            if !wait.is_zero() {
+                std::thread::sleep(wait)
+            }
+        }
+        true
+    });
+}
+
+fn start_video(headless: bool, compatibility: bool) {
+    if !unsafe { boot(headless, compatibility) } {
+        let error = unsafe { CStr::from_ptr(error_msg()) }.to_string_lossy();
+        startup_error(&format!("Cannot start Cold Freight: {error}"), !headless);
     }
-    if game.dirty || game.save_error || game.ui.page == LIVE {
-        game.save();
-    }
-    sound::shutdown();
-    unsafe { shutdown_game() }
+}
+
+#[cfg(not(target_os = "emscripten"))]
+fn drive(mut frame: impl FnMut() -> bool) {
+    while frame() {}
 }
 include!("verify.rs");

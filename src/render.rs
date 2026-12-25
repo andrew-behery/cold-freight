@@ -8,7 +8,7 @@ struct Input {
     text: [u8; 32],
 }
 unsafe extern "C" {
-    fn boot(headless: bool) -> bool;
+    fn boot(headless: bool, compatibility: bool) -> bool;
     fn error_msg() -> *const c_char;
     fn shutdown_game();
     fn next_event(input: *mut Input) -> bool;

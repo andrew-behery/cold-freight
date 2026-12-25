@@ -1,17 +1,30 @@
 #!/usr/bin/env bash
-# Build both public downloads from one checkout. The container can only write
-# to the temporary build directory. Only the three named files leave it.
+# Release builds only write into temporary storage. Copy the named files out.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ $(uname -sm) != 'Linux x86_64' ]]; then
   echo "Run the release builder on an x86_64 Linux host." >&2
   exit 1
 fi
+with_browser=false
+if [[ ${1:-} == --with-browser ]]; then
+  with_browser=true
+  shift
+fi
 out=${1:-dist}
-root=$(rustc --print sysroot)
+# v1.2.0 crashed inside std::rt::lang_start_internal on native Windows,
+# before main. Use the last patch release with OS-keyed thread locals.
+root=$(rustup run 1.100.1 rustc --print sysroot)
 if [[ ! -d $root/lib/rustlib/x86_64-pc-windows-gnu || ! -f $root/share/doc/rust/COPYRIGHT-library.html ]]; then
   echo "Install the Windows GNU target and Rust documentation with rustup. See README.md." >&2
   exit 1
+fi
+if $with_browser; then
+  webroot=$(rustc --print sysroot)
+  if [[ ! -d $webroot/lib/rustlib/wasm32-unknown-emscripten || ! -f $webroot/share/doc/rust/COPYRIGHT-library.html ]]; then
+    echo "Install the Emscripten target and Rust documentation. See README.md." >&2
+    exit 1
+  fi
 fi
 for tool in podman curl cargo sha256sum; do
   command -v "$tool" >/dev/null || { echo "Install $tool to build releases." >&2; exit 1; }
@@ -29,14 +42,24 @@ replace-with = "vendor"
 [source.vendor]
 directory = "/work/vendor"
 TOML
-image=localhost/cold-freight-builder:jammy
-podman build --pull=missing -t "$image" -f tools/portable/Containerfile tools/portable
-podman run --rm --network=none --userns=keep-id \
-  -v "$PWD:/game:ro" -v "$work:/work:rw" -v "$root:/rust:ro" \
-  -e HOME=/work -e TMPDIR=/work/tmp -e CARGO_HOME=/work/cargo -e CARGO_TARGET_DIR=/work/target \
-  -e PATH=/rust/bin:/usr/local/bin:/usr/bin:/bin -e JOBS="${JOBS:-4}" \
-  -w /game "$image" tools/portable/release
+build_platform() {
+  local platform=$1 image=$2 recipe=$3 toolchain=$4 dir
+  dir=$(dirname "$recipe")
+  podman build --force-rm --pull=missing -t "$image" -f "$recipe" "$dir"
+  podman run --rm --network=none --userns=keep-id \
+    -v "$PWD:/game:ro" -v "$work:/work:rw" -v "$toolchain:/rust:ro" \
+    -e HOME=/work -e TMPDIR=/work/tmp -e CARGO_HOME=/work/cargo -e CARGO_TARGET_DIR=/work/target \
+    -e JOBS="${JOBS:-4}" -w /game "$image" "$dir/release" "$platform"
+}
+build_platform windows localhost/cold-freight-windows:trixie tools/portable/Windows.Containerfile "$root"
+if $with_browser; then
+  build_platform browser localhost/cold-freight-web:emsdk tools/browser/Containerfile "$webroot"
+fi
+build_platform linux localhost/cold-freight-builder:jammy tools/portable/Containerfile "$root"
 mkdir -p "$out"
 install -m755 "$work/dist/Cold-Freight.run" "$out/"
 install -m644 "$work/dist/Cold-Freight-Windows-x64.zip" "$work/dist/SHA256SUMS" "$out/"
+if $with_browser; then
+  install -m644 "$work/dist/Cold-Freight.html" "$out/"
+fi
 (cd "$out" && sha256sum -c SHA256SUMS)

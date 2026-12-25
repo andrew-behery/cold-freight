@@ -8,18 +8,26 @@ use std::path::Path;
 
 // Saves belong to the person playing, even when the game folder is read-only.
 fn profile_root() -> io::Result<PathBuf> {
-    let absolute = |key: &str| std::env::var_os(key).map(PathBuf::from).filter(|p| p.is_absolute());
+    #[cfg(not(target_os = "emscripten"))]
+    let absolute = |key: &str| {
+        std::env::var_os(key)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
     #[cfg(windows)]
     let root = absolute("LOCALAPPDATA")
         .or_else(|| absolute("USERPROFILE").map(|p| p.join("AppData").join("Local")))
         .map(|p| p.join("Cold Freight"));
-    #[cfg(not(windows))]
+    #[cfg(all(not(windows), not(target_os = "emscripten")))]
     let root = absolute("XDG_DATA_HOME")
         .or_else(|| absolute("HOME").map(|p| p.join(".local/share")))
         .map(|p| p.join("cold-freight"));
+    #[cfg(target_os = "emscripten")]
+    let root = Some(PathBuf::from("/freight"));
     root.ok_or_else(|| io::Error::other("Could not locate your local application data folder."))
 }
 
+#[cfg(not(target_os = "emscripten"))]
 fn lock_profiles(root: &Path) -> io::Result<fs::File> {
     fs::create_dir_all(root)?;
     let mut options = fs::OpenOptions::new();
@@ -67,11 +75,24 @@ fn write_local(path: &Path, data: &[u8], new: bool) -> io::Result<()> {
         f.write_all(data)?;
         // File replacement is atomic. Avoid synchronous disk flushes in
         // the 120 Hz loop for periodic raid snapshots.
+        #[cfg(not(target_os = "emscripten"))]
         if new {
             f.sync_data()?;
         }
         // Release the Windows file handle before publishing or replacing it.
         drop(f);
+        #[cfg(target_os = "emscripten")]
+        {
+            // MEMFS does not implement hard links. This filesystem has
+            // just one writer and no interleaving within a browser frame.
+            if new && path.try_exists()? {
+                return Err(io::ErrorKind::AlreadyExists.into());
+            }
+            fs::rename(&temp, path)?;
+            browser::persist();
+            Ok(())
+        }
+        #[cfg(not(target_os = "emscripten"))]
         if new {
             // Atomic create without clobbering an existing save.
             fs::hard_link(&temp, path)
@@ -335,6 +356,8 @@ impl Profiles {
         }
         fs::remove_file(self.path(id))
             .map_err(|_| "Could not delete that save. Check folder permissions.")?;
+        #[cfg(target_os = "emscripten")]
+        browser::persist();
         let was_active = self.active == Some(id);
         if was_active {
             self.active = None;

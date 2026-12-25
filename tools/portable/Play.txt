@@ -28,6 +28,19 @@ Your profiles stay in %LOCALAPPDATA%\Cold Freight
 Paste that path into File Explorer to make a backup with the game closed.
 Deleting the extracted game folder leaves your profiles intact.
 
+IF THE WINDOW DOESN'T OPEN
+Keep Windows security enabled. If Windows blocks the unsigned EXE, use
+the browser edition from the official releases page.
+
+If the game starts and exits too early, reopen it once. It will try
+software graphics without audio after an incomplete launch. To request
+this mode yourself, hold Shift while opening the game. Press M at the
+menu to retry audio. Your saved profiles are unaffected.
+
+Paste %LOCALAPPDATA%\Cold Freight into File Explorer. The last two
+attempts are in startup.log and startup-previous.log if the game reached
+its own startup code. Check the dates before sharing technical details.
+
 Official releases and checksums
 https://github.com/andrew-behery/cold-freight/releases/latest
 

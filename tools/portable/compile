@@ -26,5 +26,14 @@ cargo build --target "$target" --locked --offline --release
 if [[ $platform == linux ]]; then
   cargo test --target "$target" --locked --offline --release
 else
+  game="/work/target/$target/release/cold-freight.exe"
+  x86_64-w64-mingw32-objdump -p "$game" | awk '/DLL Name:/ {print tolower($3)}' > /work/windows-libs
+  # A normal Wine launch also succeeded on the broken build. Check the
+  # actual shipped instructions before packaging, independently of Wine.
+  x86_64-w64-mingw32-objdump -d "$game" | awk '
+    /%gs:0x58,/ { bad=1 }
+    END { if (bad) { print "Unexpected direct Windows TLS access. Check the pinned Rust toolchain."; exit 1 } }
+  '
+  cat /usr/share/doc/{gcc-14-base,gcc-mingw-w64-base,mingw-w64-common}/copyright > /work/Windows-runtime.txt
   cargo test --target "$target" --locked --offline --release --no-run
 fi

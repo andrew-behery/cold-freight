@@ -14,7 +14,7 @@ mkdir -p "$stage"/{linux/tools,linux/art/fonts,windows/licenses} /work/dist
 # Check imports on the actual stripped binaries. A developer DLL or desktop
 # library accidentally pulled in here can break a clean install.
 readelf -d "$linux" | awk '/NEEDED/ {gsub(/[][]/, "", $NF); print $NF}' > "$stage/linux-libs"
-x86_64-w64-mingw32-objdump -p "$windows" | awk '/DLL Name:/ {print tolower($3)}' > "$stage/windows-libs"
+cp /work/windows-libs "$stage/windows-libs"
 test -s "$stage/linux-libs"
 test -s "$stage/windows-libs"
 if grep -Ev '^(libgcc_s\.so\.1|ld-linux-x86-64\.so\.2|lib(c|m)\.so\.6)$' "$stage/linux-libs" ||
@@ -30,7 +30,7 @@ fi
 # Ship notices along with the executable, including the exact library build inputs.
 {
   for f in /work/src/{SDL3-*/LICENSE.txt,cairo-*/COPYING-MPL-1.1,freetype-*/docs/FTL.TXT,pixman-*/COPYING,zlib-*/LICENSE,libpng-*/LICENSE,libwebp-*/COPYING,libwebp-*/PATENTS} \
-    /usr/share/doc/{gcc-11-base,gcc-mingw-w64-base,mingw-w64-common}/copyright \
+    /usr/share/doc/gcc-11-base/copyright /work/Windows-runtime.txt \
     /usr/share/common-licenses/GPL-3 tools/portable/{sources,libraries,cairo-win32.h,mingw.ini}; do
     printf '\n\n--- %s ---\n\n' "${f#/work/src/}"
     cat "$f"
@@ -62,4 +62,6 @@ bash "$stage/Cold-Freight.run" --check
 install -m755 "$stage/Cold-Freight.run" /work/dist/
 install -m644 "$stage/Cold-Freight-Windows-x64.zip" /work/dist/
 cd /work/dist
-sha256sum Cold-Freight.run Cold-Freight-Windows-x64.zip | tee SHA256SUMS
+files=(Cold-Freight.run Cold-Freight-Windows-x64.zip)
+if [[ -s Cold-Freight.html ]]; then files+=(Cold-Freight.html); fi
+sha256sum "${files[@]}" | tee SHA256SUMS

@@ -5,11 +5,16 @@ use std::{
     ffi::{CStr, CString, c_char},
     fs,
     path::PathBuf,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 mod assets;
+#[cfg(target_os = "emscripten")]
+mod browser;
 mod sound;
+mod startup;
 mod tables;
+#[cfg(target_os = "emscripten")]
+use browser::drive;
 use sound::Cue;
 use tables::*;
 include!("gear.rs");

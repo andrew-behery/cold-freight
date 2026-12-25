@@ -9,6 +9,11 @@
 #include <algorithm>
 #include <vector>
 #include <cstdint>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+EM_JS(void, web_persist, (), { Module["saveProfiles"](); });
+EM_JS(void, web_stopped, (), { Module["stopped"](); });
+#endif
 using namespace std;
 
 static SDL_Window *window;
@@ -63,21 +68,27 @@ static void paint(Texture t, float x, float y, float z, float alpha, float rot =
 #include "paint.hpp"
 extern "C" {
 #ifdef _WIN32
-void show_startup_error(const char *message) {
-  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cold Freight", message, window);
-}
+void startup_stage(const char *message);
+#else
+static void startup_stage(const char *) {}
 #endif
-bool boot(bool headless) {
+bool boot(bool headless, bool compatibility) {
   // Rust owns the native entry point on both platforms.
   SDL_SetMainReady();
-  const bool software = headless && !getenv("FREIGHT_GPU");
-  if (software)
+  const bool dummy = headless && !getenv("FREIGHT_GPU");
+  if (dummy)
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+  if (compatibility)
+    SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0", SDL_HINT_OVERRIDE);
   SDL_SetAppMetadata("Cold Freight", FREIGHT_VERSION, "io.coldfreight.game");
   SDL_SetHint(SDL_HINT_APP_ID, "cold-freight");
-  if (!SDL_Init(SDL_INIT_VIDEO) || !openFonts())
+  startup_stage("Starting SDL video");
+  if (!SDL_Init(SDL_INIT_VIDEO))
     return false;
-  prefetch();
+  startup_stage("Loading bundled fonts");
+  if (!openFonts())
+    return SDL_SetError("Could not load the bundled fonts.");
+  startup_stage("Opening window");
   const bool full = headless && getenv("FREIGHT_1080");
   int w = full ? 1920 : 1440, h = full ? 1080 : 810;
   SDL_Rect desktop;
@@ -89,16 +100,29 @@ bool boot(bool headless) {
       h = units * 9;
     }
   }
-  window = SDL_CreateWindow("Cold Freight", w, h,
-                            SDL_WINDOW_RESIZABLE | (headless ? SDL_WINDOW_HIDDEN : 0));
+  SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (headless ? SDL_WINDOW_HIDDEN : 0);
+#ifdef __EMSCRIPTEN__
+  flags |= SDL_WINDOW_FILL_DOCUMENT;
+#endif
+  window = SDL_CreateWindow("Cold Freight", w, h, flags);
   if (!window)
     return false;
+  const bool software = dummy || compatibility;
+  startup_stage(software ? "Starting software renderer" : "Starting display renderer");
   renderer = SDL_CreateRenderer(window, software ? "software" : nullptr);
+  if (!renderer && !software) {
+    startup_stage(SDL_GetError());
+    startup_stage("Retrying with software rendering");
+    SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0", SDL_HINT_OVERRIDE);
+    renderer = SDL_CreateRenderer(window, "software");
+  }
   if (!renderer)
     return false;
+  startup_stage(SDL_GetRendererName(renderer));
   SDL_SetRenderLogicalPresentation(renderer, 1440, 810, SDL_LOGICAL_PRESENTATION_LETTERBOX);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
   SDL_SetRenderVSync(renderer, headless ? 0 : 1);
+  startup_stage("Preparing effects");
   // Damage overlays, dust and fire are shared across every raid. Never
   // construct their Cairo gradients on the first hostile shot.
   for (auto [kind, count] : {pair{18, 2}, pair{19, 3}, pair{22, 5}}) {
@@ -109,6 +133,10 @@ bool boot(bool headless) {
   }
   fprintf(stderr, "Cold Freight · SDL3 %s / %s\n", SDL_GetCurrentVideoDriver(),
           SDL_GetRendererName(renderer));
+  if (!compatibility) {
+    startup_stage("Loading district art");
+    prefetch();
+  }
   return true;
 }
 const char *error_msg() { return SDL_GetError(); }
@@ -351,6 +379,7 @@ extern "C" bool open_sound(FillAudio mix, bool test) {
     SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
   SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
   if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+    startup_stage("Audio driver unavailable");
     fprintf(stderr, "Cold Freight audio init failed: %s\n", SDL_GetError());
     return false;
   }
@@ -358,6 +387,7 @@ extern "C" bool open_sound(FillAudio mix, bool test) {
   SDL_AudioSpec spec{SDL_AUDIO_F32, 2, 48000};
   playback = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, need_audio, nullptr);
   if (!playback || !SDL_ResumeAudioStreamDevice(playback)) {
+    startup_stage("Audio device unavailable");
     fprintf(stderr, "Cold Freight audio output failed: %s\n", SDL_GetError());
     if (playback)
       SDL_DestroyAudioStream(playback);
@@ -366,6 +396,7 @@ extern "C" bool open_sound(FillAudio mix, bool test) {
     return false;
   }
   fprintf(stderr, "Cold Freight audio: %s, 48 kHz stereo mix\n", SDL_GetCurrentAudioDriver());
+  startup_stage(SDL_GetCurrentAudioDriver());
   return true;
 }
 extern "C" void close_sound() {
